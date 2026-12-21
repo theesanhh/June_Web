@@ -1,6 +1,7 @@
 import sqlite3
 import time
 from contextlib import closing
+from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
 
@@ -8,6 +9,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy import text
 
 from backend.auth import COOKIE_NAME, session_digest, set_admin_password
@@ -455,3 +457,27 @@ def test_draft_trash_restore_and_retention(client: TestClient):
     assert third['id'] > second['id']
     with client.app.state.engine.connect() as conn:
         assert conn.execute(text('SELECT COUNT(*) FROM orders')).scalar_one() == 1
+
+
+def test_product_images_are_normalized_deduplicated_and_private(client: TestClient):
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    product = client.post('/api/products', json={'sku': 'IMG-01', 'name': 'Ảnh thử', 'sale_price': 100_000}).json()
+    endpoint = f"/api/products/{product['id']}/images"
+    assert client.post(endpoint, content=b'not an image').status_code == 422
+    with BytesIO() as sample:
+        Image.new('RGB', (640, 480), 'purple').save(sample, 'PNG')
+        content = sample.getvalue()
+    response = client.post(endpoint, content=content, headers={'Content-Type': 'image/png'})
+    assert response.status_code == 201
+    photo = response.json()
+    assert photo['width'] == 640 and photo['height'] == 480
+    assert client.post(endpoint, content=content).json()['id'] == photo['id']
+    assert len(client.get(endpoint).json()) == 1
+    path = f"{endpoint}/{photo['id']}?thumbnail=true"
+    image = client.get(path)
+    assert image.status_code == 200 and image.headers['Content-Type'] == 'image/webp'
+    with Image.open(BytesIO(image.content)) as thumbnail:
+        assert thumbnail.size == (360, 270)
+    assert client.delete(SESSION).status_code == 204
+    assert client.get(path).status_code == 401

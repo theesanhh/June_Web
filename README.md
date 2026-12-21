@@ -49,6 +49,8 @@ Mục **Sản phẩm** lưu SKU, danh mục, giá bán, giá nhập và phí v�
 
 Một sản phẩm có thể cấu hình thành set, với cách đặt nguyên set hoặc đặt từng thành phần. Số món vật lý và số món quy đổi để tính freeship được lưu riêng.
 
+Catalog nhận ảnh JPEG, PNG và WebP. Ảnh được chuẩn hóa sang WebP và lưu cạnh tệp SQLite trong thư mục có hậu tố `-media`. Ảnh trùng nội dung sau chuẩn hóa được dùng lại trong cùng hồ sơ sản phẩm.
+
 Mục **Đơn hàng** cho phép lưu một bản nháp, nhập giá và giảm giá theo dòng hoặc toàn đơn, rồi chốt và xác nhận cọc thực nhận. Có thể chốt trước khi có địa chỉ. Giá, biến thể và cấu hình set được chụp lại trên dòng đơn khi lưu nháp để giữ nguyên dữ liệu của đơn đã chốt. Tiền nhận bổ sung được ghi theo từng ngày giao dịch và cộng vào tổng thực nhận của đơn gốc.
 
 Mục **Hàng cần đặt** tổng hợp số lượng còn thiếu từ đơn đã chốt. Admin chọn số lượng theo từng dòng nhu cầu trong mỗi đợt đặt. Set được tính nguyên set hoặc theo thành phần tùy cấu hình lưu lúc nhập đơn.

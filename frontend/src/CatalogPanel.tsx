@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import ProductImages from './ProductImages'
 import ProductSetPanel from './ProductSetPanel'
 import VariantsPanel from './VariantsPanel'
 import { productsRequest, vnd } from './catalogClient'
@@ -169,6 +170,7 @@ export default function CatalogPanel() {
           {detail.source_url && <p><a href={detail.source_url} target="_blank" rel="noreferrer">Mở link nguồn hàng</a></p>}
           {detail.notes && <p className="preserve-lines">{detail.notes}</p>}
           <button type="button" onClick={() => setEditing(true)}>Sửa sản phẩm</button>
+          <ProductImages key={`photos-${detail.id}`} productId={detail.id} name={detail.name} />
           <VariantsPanel key={detail.id} productId={detail.id} />
           <ProductSetPanel key={`set-${detail.id}`} productId={detail.id} />
           <details className="workspace-detail">
