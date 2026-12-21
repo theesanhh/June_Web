@@ -10,7 +10,8 @@ type Line = { id: number; product_id: number; variant_id: number | null; quantit
 type Summary = { id: number; status: 'draft' | 'confirmed' | 'completed' | 'cancelled'; customer_name: string;
   customer_instagram: string | null; total_amount: number; confirmed_at: number | null }
 type Order = Summary & { customer_id: number; notes: string; order_discount: number; required_deposit: number | null;
-  received_deposit: number; items: Line[]; version: number; gross_amount: number; line_discount_total: number }
+  received_deposit: number; items: Line[]; version: number; gross_amount: number; line_discount_total: number;
+  payments: { id: number; amount: number; recorded_at: number }[] }
 type OrderPage = { items: Summary[]; has_more: boolean }
 
 const statusLabels = { draft: 'Bản nháp', confirmed: 'Chờ hàng', completed: 'Hoàn thành', cancelled: 'Đã hủy' }
@@ -37,6 +38,57 @@ function customerName(item: Summary) {
 function lineName(line: Line) {
   const { sku, name, attributes } = line.product_snapshot
   return [sku, name, ...attributes].join(' · ')
+}
+
+const moneyDate = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short' })
+const inputDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short' })
+
+function OrderPayments({ order, onSaved }: { order: Order; onSaved: (order: Order) => void }) {
+  const [pending, setPending] = useState(false)
+  const [message, setMessage] = useState('')
+  const [previous, setPrevious] = useState<{ payload: string; key: string } | null>(null)
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const fields = new FormData(form)
+    const amount = Number(fields.get('amount'))
+    if (!Number.isSafeInteger(amount) || amount < 1) { setMessage('Nhập số tiền thực nhận bằng số nguyên VND.'); return }
+    const values = { amount, received_on: fields.get('received_on') }
+    const fingerprint = JSON.stringify(values)
+    const key = previous?.payload === fingerprint ? previous.key : crypto.randomUUID()
+    setPrevious({ payload: fingerprint, key })
+    setPending(true)
+    setMessage('')
+    try {
+      onSaved(await request<Order>(`/api/orders/${order.id}/payments`, write('POST', { ...values, request_id: key })))
+      setPrevious(null)
+      setMessage('Đã ghi nhận tiền vào.')
+      form.reset()
+    } catch (failure) {
+      setMessage(failure instanceof Error ? failure.message : 'Không thể ghi nhận tiền vào.')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <div className="workspace-detail">
+      <h4>Các lần nhận tiền</h4>
+      {order.payments.length ? <ul>{order.payments.map((payment) => <li key={payment.id}>
+        {moneyDate.format(payment.recorded_at * 1000)} · {vnd.format(payment.amount)}
+      </li>)}</ul> : <p>Chưa có giao dịch thu tiền.</p>}
+      {message && <p role="status">{message}</p>}
+      {(order.status === 'confirmed' || order.status === 'completed') && <form className="stacked-form" onSubmit={save}>
+        <div className="form-grid">
+          <label>Số tiền thực nhận (VND)<input type="number" name="amount" min={1} max={Number.MAX_SAFE_INTEGER} required disabled={pending} /></label>
+          <label>Ngày nhận<input type="date" name="received_on" defaultValue={inputDate.format(Date.now())}
+            max={inputDate.format(Date.now())} required disabled={pending} /></label>
+        </div>
+        <button type="submit" disabled={pending}>Ghi thêm tiền thực nhận</button>
+      </form>}
+    </div>
+  )
 }
 
 function DraftEditor({ draft, onSaved, onClose }: { draft: Order | null; onSaved: (order: Order) => void; onClose: () => void }) {
@@ -273,6 +325,7 @@ export default function OrdersPanel() {
         <ul>{order.items.map((line) => <li key={line.id}>{lineName(line)} · {line.quantity} × {vnd.format(line.unit_price)}
           {line.line_discount > 0 && ` · Giảm ${vnd.format(line.line_discount)}`}{line.notes && ` · ${line.notes}`}</li>)}</ul>
         {order.notes && <p className="preserve-lines">{order.notes}</p>}
+        <OrderPayments key={order.id} order={order} onSaved={saved} />
       </div>}
     </section>
   )

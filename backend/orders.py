@@ -1,6 +1,8 @@
 import json
 import time
+from datetime import date, datetime, time as clock_time, timedelta, timezone
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field, StringConstraints
@@ -17,6 +19,7 @@ from backend.variants import find_variant
 router = APIRouter(prefix='/api/orders', tags=['orders'])
 Reference = Annotated[int, Field(strict=True, gt=0)]
 Notes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)]
+VIETNAM = timezone(timedelta(hours=7))
 
 
 class OrderLine(BaseModel):
@@ -39,6 +42,12 @@ class DraftInput(BaseModel):
 class Confirmation(BaseModel):
     version: Reference
     received_deposit: Amount
+
+
+class DepositInput(BaseModel):
+    request_id: UUID
+    amount: Annotated[int, Field(strict=True, gt=0, le=MAX_VND)]
+    received_on: date
 
 
 def order_totals(items: list[dict], order_discount: int) -> dict:
@@ -91,9 +100,12 @@ def load_order(conn: Connection, order_id: int) -> dict:
     rows = conn.execute(text('SELECT * FROM order_items WHERE order_id = :id ORDER BY id'),
                         {'id': order_id}).mappings().all()
     items = [dict(row) | {'product_snapshot': json.loads(row['product_snapshot'])} for row in rows]
-    received = conn.execute(text('SELECT COALESCE(SUM(amount), 0) FROM order_payments WHERE order_id = :id'),
-                            {'id': order_id}).scalar_one()
-    return dict(order) | {'items': items, 'received_deposit': received} | order_totals(items, order['order_discount'])
+    payments = conn.execute(text('''
+        SELECT id, amount, recorded_at FROM order_payments WHERE order_id = :id ORDER BY recorded_at, id
+    '''), {'id': order_id}).mappings().all()
+    return (dict(order) | {'items': items, 'payments': [dict(payment) for payment in payments],
+                           'received_deposit': sum(payment['amount'] for payment in payments)}
+            | order_totals(items, order['order_discount']))
 
 
 @router.get('')
@@ -173,4 +185,30 @@ def confirm_order(order_id: int, payload: Confirmation, engine: AdminDatabase):
 @router.get('/{order_id}')
 def get_order(order_id: int, engine: AdminDatabase):
     with engine.connect() as conn:
+        return load_order(conn, order_id)
+
+
+@router.post('/{order_id}/payments', status_code=201)
+def add_deposit(order_id: int, payload: DepositInput, engine: AdminDatabase):
+    if payload.received_on > datetime.now(VIETNAM).date():
+        raise HTTPException(status_code=422, detail='Ngày nhận tiền không thể ở tương lai.')
+    received_at = int(datetime.combine(payload.received_on, clock_time(), VIETNAM).timestamp())
+    with engine.begin() as conn:
+        conn.exec_driver_sql('BEGIN IMMEDIATE')
+        request_id = str(payload.request_id)
+        previous = conn.execute(text('''
+            SELECT order_id, amount, recorded_at FROM order_payments WHERE request_id = :key
+        '''), {'key': request_id}).mappings().one_or_none()
+        if previous is not None:
+            if (previous['order_id'], previous['amount'], previous['recorded_at']) != (order_id, payload.amount, received_at):
+                raise HTTPException(status_code=409, detail='Mã yêu cầu đã dùng cho giao dịch khác.')
+            return load_order(conn, order_id)
+        order = load_order(conn, order_id)
+        if order['status'] not in {'confirmed', 'completed'}:
+            raise HTTPException(status_code=409, detail='Chỉ ghi nhận tiền thực nhận cho đơn đã chốt.')
+        if order['received_deposit'] + payload.amount > MAX_VND:
+            raise HTTPException(status_code=422, detail='Tổng tiền đã nhận vượt giới hạn lưu trữ.')
+        conn.execute(text('''
+            INSERT INTO order_payments (order_id, amount, recorded_at, request_id) VALUES (:order, :amount, :time, :key)
+        '''), {'order': order_id, 'amount': payload.amount, 'time': received_at, 'key': request_id})
         return load_order(conn, order_id)

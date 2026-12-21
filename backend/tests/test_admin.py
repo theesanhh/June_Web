@@ -264,6 +264,13 @@ def test_confirm_order_without_address_and_keep_quoted_price(client: TestClient)
     assert confirmed['received_deposit'] == 150_000
     assert client.get('/api/orders').json()['items'][0]['total_amount'] == 510_000
 
+    deposit = {'request_id': str(uuid4()), 'amount': 25_000, 'received_on': '2026-01-10'}
+    outcome = client.post(f'{path}/payments', json=deposit)
+    assert outcome.status_code == 201 and outcome.json()['received_deposit'] == 175_000
+    assert client.post(f'{path}/payments', json=deposit).json()['received_deposit'] == 175_000
+    assert client.post(f'{path}/payments', json={**deposit, 'amount': 30_000}).status_code == 409
+    assert len(client.get(path).json()['payments']) == 2
+
 
 def test_purchase_only_counts_confirmed_demand_and_is_retry_safe(client: TestClient):
     set_admin_password(client.app.state.engine, PASSWORD)
