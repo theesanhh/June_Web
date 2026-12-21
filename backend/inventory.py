@@ -22,6 +22,7 @@ class LotInput(BaseModel):
     product_id: Reference
     variant_id: Reference | None = None
     returned_shipment_id: Reference | None = None
+    cancelled_order_id: Reference | None = None
     source: Literal['surplus', 'cancelled', 'returned', 'other']
     condition: Literal['normal', 'sale', 'damaged']
     quantity: StockQuantity
@@ -33,6 +34,8 @@ class LotInput(BaseModel):
     def valid_source_and_price(self):
         if (self.source == 'returned') != (self.returned_shipment_id is not None):
             raise ValueError('Hàng hoàn phải kèm mã lần giao đã hoàn về.')
+        if (self.source == 'cancelled') != (self.cancelled_order_id is not None):
+            raise ValueError('Hàng khách hủy phải kèm mã đơn đã hủy.')
         if self.condition == 'damaged' and self.resale_price is not None:
             raise ValueError('Hàng hỏng không có giá bán lại.')
         if self.condition != 'damaged' and self.resale_price is None:
@@ -55,7 +58,7 @@ def reserved_stock(conn: Connection) -> dict[int, int]:
 def lot_detail(conn: Connection, lot_id: int) -> dict:
     row = conn.execute(text('''
         SELECT l.id, l.product_id, l.variant_id, l.source, l.condition, l.quantity, l.resale_price, l.notes, l.received_at,
-               l.returned_shipment_id, p.sku, p.name, v.color, v.size, v.style,
+               l.returned_shipment_id, l.cancelled_order_id, p.sku, p.name, v.color, v.size, v.style,
                l.quantity - COALESCE((SELECT SUM(a.quantity) FROM stock_allocations a
                                       WHERE a.lot_id = l.id AND a.released_at IS NULL), 0) AS remaining
         FROM stock_lots l JOIN products p ON p.id = l.product_id LEFT JOIN product_variants v ON v.id = l.variant_id
@@ -64,6 +67,30 @@ def lot_detail(conn: Connection, lot_id: int) -> dict:
     if row is None:
         raise HTTPException(status_code=404, detail='Không tìm thấy lô hàng trong kho.')
     return dict(row) | {'available': row['remaining'] if row['condition'] != 'damaged' else 0}
+
+
+def enforce_cancelled_source(conn: Connection, values: dict, quantity: int) -> None:
+    received = conn.execute(text('''
+        SELECT i.product_id, i.variant_id, i.product_snapshot, l.purchase_position, l.received_position,
+               l.good + l.damaged AS physical_quantity
+        FROM goods_receipt_lines l JOIN order_items i ON i.id = l.order_item_id
+        JOIN orders o ON o.id = i.order_id WHERE o.id = :cancelled_order_id AND o.status = 'cancelled'
+    '''), values).mappings().all()
+    matched = 0
+    for row in received:
+        variant = (row['product_id'], row['variant_id'])
+        position = max(row['purchase_position'], row['received_position'])
+        if position >= 0:
+            part = json.loads(row['product_snapshot'])['set']['components'][position]
+            variant = (part['product_id'], part['variant_id'])
+        if variant == (values['product_id'], values['variant_id']):
+            matched += row['physical_quantity']
+    checked = conn.execute(text('''
+        SELECT COALESCE(SUM(quantity), 0) FROM stock_lots WHERE cancelled_order_id = :cancelled_order_id
+            AND product_id = :product_id AND variant_id IS :variant_id
+    '''), values).scalar_one()
+    if quantity > matched - checked:
+        raise HTTPException(status_code=409, detail='Chỉ nhập số lượng đã nhận và kiểm cho đơn hủy, trong phần chưa đưa vào kho.')
 
 
 @router.get('')
@@ -76,7 +103,8 @@ def list_lots(engine: AdminDatabase, offset: Annotated[int, Query(ge=0)] = 0):
 @router.post('', status_code=201)
 def receive_stock(payload: LotInput, engine: AdminDatabase):
     values = payload.model_dump(exclude={'request_id', 'inspected'})
-    fingerprint = json.dumps(values, ensure_ascii=False)
+    fingerprint = json.dumps({key: value for key, value in values.items() if key != 'cancelled_order_id' or value is not None},
+                             ensure_ascii=False)
     request_id = str(payload.request_id)
     with engine.begin() as conn:
         conn.exec_driver_sql('BEGIN IMMEDIATE')
@@ -101,10 +129,12 @@ def receive_stock(payload: LotInput, engine: AdminDatabase):
             '''), values).scalar_one()
             if returned - checked < payload.quantity:
                 raise HTTPException(status_code=409, detail='Số lượng nhập vượt hàng đã hoàn về và chưa kiểm của lần giao này.')
+        if payload.cancelled_order_id is not None:
+            enforce_cancelled_source(conn, values, payload.quantity)
         result = conn.execute(text('''
-            INSERT INTO stock_lots (product_id, variant_id, returned_shipment_id, source, condition, quantity,
+            INSERT INTO stock_lots (product_id, variant_id, returned_shipment_id, cancelled_order_id, source, condition, quantity,
                                     resale_price, notes, received_at, request_id, request_payload)
-            VALUES (:product_id, :variant_id, :returned_shipment_id, :source, :condition, :quantity,
+            VALUES (:product_id, :variant_id, :returned_shipment_id, :cancelled_order_id, :source, :condition, :quantity,
                     :resale_price, :notes, :time, :key, :payload)
         '''), values | {'time': int(time.time()), 'key': request_id, 'payload': fingerprint})
         return lot_detail(conn, result.lastrowid)

@@ -330,6 +330,20 @@ def test_purchase_only_counts_confirmed_demand_and_is_retry_safe(client: TestCli
     assert inspected['targets'][0]['good'] == 1 and inspected['targets'][0]['damaged'] == 1
     assert len(inspected['history']) == 2
 
+    order_path = f"/api/orders/{draft['id']}"
+    lot = {'request_id': str(uuid4()), 'product_id': product['id'], 'cancelled_order_id': draft['id'], 'source': 'cancelled',
+           'condition': 'normal', 'quantity': 1, 'resale_price': 180_000, 'inspected': True}
+    assert client.post('/api/inventory', json=lot).status_code == 409
+    order_version = client.get(order_path).json()['version']
+    assert client.post(f'{order_path}/cancel', json={'version': order_version, 'reason': 'Khách hủy sau khi đặt',
+                                                    'disposition': 'forfeit'}).status_code == 200
+    stock = client.post('/api/inventory', json=lot)
+    assert stock.status_code == 201 and stock.json()['available'] == 1
+    assert client.post('/api/inventory', json={**lot, 'request_id': str(uuid4()), 'quantity': 2}).status_code == 409
+    assert client.post('/api/inventory', json={**lot, 'request_id': str(uuid4()), 'condition': 'damaged',
+                                               'resale_price': None}).json()['available'] == 0
+    assert client.post('/api/inventory', json={**lot, 'request_id': str(uuid4())}).status_code == 409
+
 
 def test_shipping_quote_split_discount_and_ready_quantity(client: TestClient):
     set_admin_password(client.app.state.engine, PASSWORD)

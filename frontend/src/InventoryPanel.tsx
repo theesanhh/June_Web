@@ -8,7 +8,7 @@ const sources = { surplus: 'Đặt dư', cancelled: 'Khách hủy', returned: 'H
 const conditions = { normal: 'Bán thường', sale: 'Sale hoặc thanh lý', damaged: 'Hỏng' }
 type Lot = { id: number; sku: string; name: string; color: string | null; size: string | null; style: string | null;
   source: keyof typeof sources; condition: keyof typeof conditions; quantity: number; remaining: number; available: number;
-  resale_price: number | null; notes: string; returned_shipment_id: number | null }
+  resale_price: number | null; notes: string; returned_shipment_id: number | null; cancelled_order_id: number | null }
 type Candidate = { id: number; order_id: number; name: string; instagram: string | null; remaining: number }
 type Retry = { fingerprint: string; key: string }
 
@@ -91,6 +91,7 @@ export default function InventoryPanel() {
     const data = { source, condition, product_id: productId, variant_id: Number(fields.get('variant')) || null,
       quantity: Number(fields.get('quantity')), resale_price: condition === 'damaged' ? null : Number(fields.get('price')),
       returned_shipment_id: source === 'returned' ? Number(fields.get('shipment')) : null,
+      cancelled_order_id: source === 'cancelled' ? Number(fields.get('cancelled_order')) : null,
       inspected: fields.has('inspected'), notes: fields.get('notes') }
     setPending(true)
     setMessage('')
@@ -155,6 +156,7 @@ export default function InventoryPanel() {
             {Object.entries(sources).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select></label>
           {source === 'returned' && <label>Mã lần giao đã hoàn<input name="shipment" type="number" min={1} required /></label>}
+          {source === 'cancelled' && <label>Mã đơn đã hủy<input name="cancelled_order" type="number" min={1} required /></label>}
           <label>Tình trạng<select value={condition} onChange={(event) => setCondition(event.target.value as keyof typeof conditions)}>
             {Object.entries(conditions).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select></label>
@@ -183,6 +185,7 @@ export default function InventoryPanel() {
         <h3>Lô #{lot.id} · {lotLabel(lot)}</h3>
         <p>{conditions[lot.condition]} · Có thể bán {lot.available}</p>
         {lot.returned_shipment_id && <p>Hàng hoàn từ lần giao #{lot.returned_shipment_id}</p>}
+        {lot.cancelled_order_id && <p>Hàng đã kiểm của đơn hủy #{lot.cancelled_order_id}</p>}
         {lot.notes && <p className="preserve-lines">{lot.notes}</p>}
         {candidates.length > 0 && <form className="stacked-form" onSubmit={reserve}>
           <label>Giữ cho đơn chờ hàng<select value={lineId} onChange={(event) => setLineId(Number(event.target.value))}>

@@ -89,7 +89,7 @@ Số lần bom trong hồ sơ khách chỉ thay đổi khi Admin xác nhận tr�
 
 Mục **Tài chính** ghi doanh thu tiền hàng khi giao thành công và ghi dòng tiền COD vào ngày hãng thực trả. Admin có thể đối soát nhiều vận đơn cùng hãng và xác nhận chênh lệch. Báo cáo mặc định lấy bảy ngày theo giờ Việt Nam. Phí ship và dịch vụ ngoài đang được hiển thị trong lần giao riêng với doanh thu hàng hóa.
 
-Mục **Kho có sẵn** nhập hàng đã thực nhận và kiểm tra, ghi nguồn, tình trạng và giá bán lại do Admin quyết định. Hàng hỏng có tồn vật lý riêng. Hàng hoàn cần mã lần giao đã hoàn về. Admin có thể giữ hàng có thể bán cho dòng đơn sản phẩm lẻ, làm giảm nhu cầu đặt và tăng số lượng soạn được.
+Mục **Kho có sẵn** nhập hàng đã thực nhận và kiểm tra, ghi nguồn, tình trạng và giá bán lại do Admin quyết định. Hàng hỏng có tồn vật lý riêng. Hàng hoàn cần mã lần giao đã hoàn về. Hàng của đơn hủy cần mã đơn và được giới hạn theo số lượng đã kiểm. Admin có thể giữ hàng có thể bán cho dòng đơn sản phẩm lẻ, làm giảm nhu cầu đặt và tăng số lượng soạn được.
 
 Admin có thể hủy toàn bộ đơn đã chốt trước khi tạo lần giao. Hệ thống lưu quyết định xử lý cọc, giải phóng hàng đã giữ trong kho và ghi tiền hoàn theo ngày thực tế. Lịch sử đặt hàng Trung Quốc của đơn bị hủy vẫn dùng được khi đối chiếu hàng về.
 
