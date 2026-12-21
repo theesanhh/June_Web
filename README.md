@@ -45,7 +45,7 @@ Khi sửa giao diện, giữ FastAPI chạy và mở PowerShell thứ hai trong 
 
 ## Tiến độ
 
-Đã triển khai giao diện trạng thái, migration SQLite, đăng nhập Admin, cài đặt cửa hàng và sao lưu SQLite thủ công. Admin có thể đổi tên cửa hàng và đặt ngưỡng giá trị cao cho set bằng VND. Ngưỡng để trống đến khi Admin cấu hình.
+Đã triển khai giao diện trạng thái, migration SQLite, đăng nhập Admin, cài đặt cửa hàng và sao lưu dữ liệu cùng ảnh. Admin có thể đổi tên cửa hàng, đặt ngưỡng giá trị cao cho set bằng VND và chọn giao diện sáng, tối hoặc theo hệ thống. Chế độ hiển thị được lưu trong trình duyệt.
 
 Trang **Tổng quan** hiển thị bảy ngày gần nhất, số lần giao và bom đã xác nhận, các việc đang chờ và xếp hạng theo số món đã giao. Nút **Thêm đơn hàng mới** mở bản nháp đang có. Admin có thể đổi thứ tự và ẩn từng mục trong trình duyệt đang dùng.
 

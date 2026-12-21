@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import { readTheme, saveTheme } from './theme'
 
 type Settings = { shop_name: string; high_value_set_threshold: number | null }
 
 export default function SettingsPanel({ onSaved }: { onSaved: () => void }) {
+  const [theme, setTheme] = useState(readTheme)
   const [shop, setShop] = useState('')
   const [threshold, setThreshold] = useState('')
   const [loaded, setLoaded] = useState(false)
@@ -79,6 +81,15 @@ export default function SettingsPanel({ onSaved }: { onSaved: () => void }) {
       ) : <p role="status">Đang tải cài đặt…</p>}
       {message && <p role="status">{message}</p>}
       <p><a href="/api/backup">Tải bản sao lưu dữ liệu và ảnh</a></p>
+      <div className="workspace-detail">
+        <h3>Giao diện</h3>
+        <label className="inline-form">Chế độ hiển thị <select value={theme} onChange={(event) => {
+          const value = event.target.value
+          if (value === 'system' || value === 'light' || value === 'dark') { setTheme(value); saveTheme(value) }
+        }}>
+          <option value="system">Theo hệ thống</option><option value="light">Sáng</option><option value="dark">Tối</option>
+        </select></label>
+      </div>
     </section>
   )
 }

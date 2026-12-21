@@ -10,6 +10,7 @@ import OrdersPanel from './OrdersPanel'
 import ProcurementPanel from './ProcurementPanel'
 import SettingsPanel from './SettingsPanel'
 import ShippingPanel from './ShippingPanel'
+import { applyTheme, readTheme } from './theme'
 import './styles.css'
 
 type Connection =
@@ -130,4 +131,5 @@ function App() {
   )
 }
 
+applyTheme(readTheme())
 createRoot(document.getElementById('root')!).render(<App />)
