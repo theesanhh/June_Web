@@ -2,6 +2,7 @@ import sqlite3
 import time
 from contextlib import closing
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from alembic import command
@@ -262,3 +263,28 @@ def test_confirm_order_without_address_and_keep_quoted_price(client: TestClient)
     assert confirmed['items'][0]['unit_price'] == 180_000
     assert confirmed['received_deposit'] == 150_000
     assert client.get('/api/orders').json()['items'][0]['total_amount'] == 510_000
+
+
+def test_purchase_only_counts_confirmed_demand_and_is_retry_safe(client: TestClient):
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    endpoint = '/api/procurement'
+    customer = client.post('/api/customers', json={'name': 'Khách đặt hàng'}).json()
+    product = client.post('/api/products', json={'sku': 'PO-01', 'name': 'Quần', 'sale_price': 200_000}).json()
+    line = {'product_id': product['id'], 'quantity': 3, 'unit_price': 200_000}
+    draft = client.put('/api/orders/draft', json={'customer_id': customer['id'], 'items': [line]}).json()
+    assert client.get(f'{endpoint}/demand').json() == []
+    assert client.post(f"/api/orders/{draft['id']}/confirm", json={
+        'version': draft['version'], 'received_deposit': 150_000,
+    }).status_code == 200
+    demand = client.get(f'{endpoint}/demand').json()[0]
+    assert (demand['required'], demand['placed'], demand['remaining']) == (3, 0, 3)
+    allocation = {'order_item_id': demand['lines'][0]['order_item_id'], 'component_position': -1, 'quantity': 2}
+    placement = {'request_id': str(uuid4()), 'allocations': [allocation]}
+    result = client.post(f'{endpoint}/batches', json=placement)
+    assert result.status_code == 201
+    assert client.post(f'{endpoint}/batches', json=placement).json()['id'] == result.json()['id']
+    assert client.post(f'{endpoint}/batches', json={**placement, 'request_id': str(uuid4())}).status_code == 409
+    demand = client.get(f'{endpoint}/demand').json()[0]
+    assert (demand['required'], demand['placed'], demand['remaining']) == (3, 2, 1)
+    assert client.get(f'{endpoint}/batches').json()['items'][0]['quantity'] == 2

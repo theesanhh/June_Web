@@ -51,6 +51,8 @@ Một sản phẩm có thể cấu hình thành set, với cách đặt nguyên 
 
 Mục **Đơn hàng** cho phép lưu một bản nháp, nhập giá và giảm giá theo dòng hoặc toàn đơn, rồi chốt và xác nhận cọc thực nhận. Có thể chốt trước khi có địa chỉ. Giá, biến thể và cấu hình set được chụp lại trên dòng đơn khi lưu nháp để giữ nguyên dữ liệu của đơn đã chốt.
 
+Mục **Hàng cần đặt** tổng hợp số lượng còn thiếu từ đơn đã chốt. Admin chọn số lượng theo từng dòng nhu cầu trong mỗi đợt đặt. Set được tính nguyên set hoặc theo thành phần tùy cấu hình lưu lúc nhập đơn.
+
 ## Sao lưu và phục hồi SQLite
 
 Sau khi đăng nhập, chọn **Tải bản sao lưu SQLite** trong **Cài đặt cửa hàng**. Có thể tạo bản sao vào thư mục `data/backups` bằng lệnh dưới đây.
