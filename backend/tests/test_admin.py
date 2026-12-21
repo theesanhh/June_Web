@@ -288,3 +288,20 @@ def test_purchase_only_counts_confirmed_demand_and_is_retry_safe(client: TestCli
     demand = client.get(f'{endpoint}/demand').json()[0]
     assert (demand['required'], demand['placed'], demand['remaining']) == (3, 2, 1)
     assert client.get(f'{endpoint}/batches').json()['items'][0]['quantity'] == 2
+
+    receipts = f"{endpoint}/batches/{result.json()['id']}/receipts"
+    target = client.get(receipts).json()['targets'][0]
+    assert target['expected'] == 2 and target['remaining'] == 2
+    received = {'order_item_id': target['order_item_id'], 'purchase_position': -1, 'received_position': -1,
+                'good': 1, 'damaged': 0}
+    receipt_data = {'request_id': str(uuid4()), 'parcel_code': 'CN-12', 'lines': [received]}
+    created = client.post(receipts, json=receipt_data)
+    assert created.status_code == 201
+    assert client.post(receipts, json=receipt_data).json()['id'] == created.json()['id']
+    assert client.post(receipts, json={**receipt_data, 'request_id': str(uuid4()),
+                                      'lines': [{**received, 'good': 2}]}).status_code == 409
+    assert client.post(receipts, json={**receipt_data, 'request_id': str(uuid4()),
+                                      'lines': [{**received, 'good': 0, 'damaged': 1}]}).status_code == 201
+    inspected = client.get(receipts).json()
+    assert inspected['targets'][0]['good'] == 1 and inspected['targets'][0]['damaged'] == 1
+    assert len(inspected['history']) == 2

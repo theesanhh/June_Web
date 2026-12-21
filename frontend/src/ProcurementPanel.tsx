@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import ReceivingPanel from './ReceivingPanel'
+import { procurementRequest } from './procurementClient'
 
 type ProductLabel = { sku: string; name: string; attributes: string[]; kind: 'item' | 'set' }
 type DemandLine = ProductLabel & { order_item_id: number; order_id: number; component_position: number; remaining: number }
@@ -7,14 +9,6 @@ type Group = ProductLabel & { product_id: number; variant_id: number | null; req
 type BatchLine = DemandLine & { quantity: number }
 type Batch = { id: number; supplier_ref: string; notes: string; placed_at: number; quantity: number }
 type BatchDetail = Omit<Batch, 'quantity'> & { allocations: BatchLine[] }
-
-async function procurementRequest<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/procurement${path}`, { cache: 'no-store', ...init })
-  if (response.status === 401) throw new Error('Phiên đã hết hạn. Hãy đăng nhập lại.')
-  const data = await response.json()
-  if (!response.ok) throw new Error((typeof data.detail === 'string' ? data.detail : data.detail?.[0]?.msg) || 'Không thể xử lý đợt đặt hàng.')
-  return data
-}
 
 const allocationKey = (line: DemandLine) => `${line.order_item_id}:${line.component_position}`
 const label = (product: ProductLabel) => [product.sku, product.name, ...product.attributes].join(' · ')
@@ -139,6 +133,7 @@ export default function ProcurementPanel() {
           <h4>Đợt đặt #{detail.id}</h4>
           {detail.notes && <p className="preserve-lines">{detail.notes}</p>}
           <ul>{detail.allocations.map((line) => <li key={allocationKey(line)}>Đơn #{line.order_id} · {label(line)} · {line.quantity}</li>)}</ul>
+          <ReceivingPanel key={detail.id} batchId={detail.id} />
         </div>}
       </div>
     </section>

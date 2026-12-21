@@ -53,6 +53,8 @@ Mục **Đơn hàng** cho phép lưu một bản nháp, nhập giá và giảm g
 
 Mục **Hàng cần đặt** tổng hợp số lượng còn thiếu từ đơn đã chốt. Admin chọn số lượng theo từng dòng nhu cầu trong mỗi đợt đặt. Set được tính nguyên set hoặc theo thành phần tùy cấu hình lưu lúc nhập đơn.
 
+Mở một đợt đặt để kiểm hàng theo từng phần hàng về, nhập mã kiện và ghi riêng số lượng tốt hoặc lỗi. Set đặt nguyên được tách thành các món vật lý khi kiểm hàng.
+
 ## Sao lưu và phục hồi SQLite
 
 Sau khi đăng nhập, chọn **Tải bản sao lưu SQLite** trong **Cài đặt cửa hàng**. Có thể tạo bản sao vào thư mục `data/backups` bằng lệnh dưới đây.
