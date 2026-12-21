@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import ExcelImportPreview from './ExcelImportPreview'
 import ProductImageSearch from './ProductImageSearch'
 import { productsRequest, vnd } from './catalogClient'
 
@@ -408,6 +409,7 @@ export default function OrdersPanel() {
           <a href={`/api/reports/orders.xlsx?${new URLSearchParams({ status: exportStatus })}`}>Tải Excel</a>
         </div>
       </details>
+      <ExcelImportPreview />
       {error && <p className="form-error" role="alert">{error}</p>}
       {page && page.items.length === 0 && <p>Chưa có đơn hàng.</p>}
       {page && page.items.length > 0 && <div className="table-scroll"><table>

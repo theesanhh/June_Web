@@ -9,7 +9,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 from PIL import Image
 from sqlalchemy import text
 
@@ -533,3 +533,23 @@ def test_excel_export_requires_admin_and_treats_notes_as_text(client: TestClient
         assert book.sheetnames == ['Đơn hàng', 'Dòng hàng']
         assert book['Đơn hàng']['H2'].value == '=1+1'
         assert book['Đơn hàng']['H2'].data_type == 's'
+
+
+def test_excel_import_preview_is_read_only_and_limits_formula_content(client: TestClient):
+    endpoint = '/api/import/preview'
+    assert client.post(endpoint, content=b'not-a-workbook').status_code == 401
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    assert client.post(endpoint, content=b'not-a-workbook').status_code == 422
+    book = Workbook()
+    book.active.title = 'Hàng thường'
+    book.active.append(['Instagram', 'Tiền cọc', 'Tiền hàng'])
+    book.active.append(['test.preview', None, '=2+2'])
+    book.create_sheet('Hàng sale')
+    with BytesIO() as buffer:
+        book.save(buffer)
+        result = client.post(endpoint, content=buffer.getvalue())
+    assert result.status_code == 200
+    assert result.json()['sheet_count'] == 2
+    assert result.json()['sheets'][0]['preview'][1] == ['test.preview', None, '[Công thức]']
+    assert client.get('/api/orders').json()['items'] == []
