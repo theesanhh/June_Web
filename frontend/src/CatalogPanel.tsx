@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import ProductSetPanel from './ProductSetPanel'
 import VariantsPanel from './VariantsPanel'
 import { productsRequest, vnd } from './catalogClient'
 
@@ -169,6 +170,7 @@ export default function CatalogPanel() {
           {detail.notes && <p className="preserve-lines">{detail.notes}</p>}
           <button type="button" onClick={() => setEditing(true)}>Sửa sản phẩm</button>
           <VariantsPanel key={detail.id} productId={detail.id} />
+          <ProductSetPanel key={`set-${detail.id}`} productId={detail.id} />
           <details className="workspace-detail">
             <summary>Lịch sử giá bán</summary>
             <ul>{detail.price_history.map((entry) => (

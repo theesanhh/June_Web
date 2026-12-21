@@ -213,3 +213,26 @@ def test_variant_inherits_or_overrides_product_price(client: TestClient):
     path = f"{variants}/{variant['id']}"
     assert client.put(path, json={**variant, 'sale_price': 600_000}).json()['effective_price'] == 600_000
     assert client.put(path, json=variant).status_code == 409
+
+
+def test_set_tracks_physical_units_and_freeship_units_separately(client: TestClient):
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    products = [client.post('/api/products', json={'sku': sku, 'name': sku, 'sale_price': 300_000}).json()
+                for sku in ('SET-01', 'AO-01', 'QUAN-01')]
+    product_set, shirt, pants = products
+    variant = client.post(f"/api/products/{shirt['id']}/variants", json={'size': 'M'}).json()
+    endpoint = f"/api/products/{product_set['id']}/set"
+    first = {'product_id': shirt['id'], 'variant_id': variant['id'], 'quantity': 1}
+    second = {'product_id': pants['id'], 'quantity': 1}
+    values = {'supplier_mode': 'components', 'freeship_units': 1, 'components': [first, second]}
+    assert client.get(endpoint).json() is None
+    assert client.put(endpoint, json={**values, 'freeship_units': 3}).status_code == 422
+    assert client.put(endpoint, json={**values, 'components': [first, {**second, 'variant_id': variant['id']}]}).status_code == 422
+    result = client.put(endpoint, json=values)
+    assert result.status_code == 200
+    assert result.json()['freeship_units'] == 1
+    assert sum(item['quantity'] for item in result.json()['components']) == 2
+    assert client.get(endpoint).json()['components'][0]['size'] == 'M'
+    assert client.put(endpoint, json=values).status_code == 409
+    assert client.put(f"/api/products/{shirt['id']}/set", json=values).status_code == 409

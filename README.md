@@ -47,6 +47,8 @@ Mục **Khách hàng** hỗ trợ tạo và tìm hồ sơ, cập nhật Instagra
 
 Mục **Sản phẩm** lưu SKU, danh mục, giá bán, giá nhập và phí về Việt Nam ước tính, link nguồn tùy chọn và lịch sử giá. Từng biến thể có màu, size, kiểu dáng và có thể đặt giá riêng. Sản phẩm và biến thể ngừng bán vẫn có thể tra cứu.
 
+Một sản phẩm có thể cấu hình thành set, với cách đặt nguyên set hoặc đặt từng thành phần. Số món vật lý và số món quy đổi để tính freeship được lưu riêng.
+
 ## Sao lưu và phục hồi SQLite
 
 Sau khi đăng nhập, chọn **Tải bản sao lưu SQLite** trong **Cài đặt cửa hàng**. Có thể tạo bản sao vào thư mục `data/backups` bằng lệnh dưới đây.
