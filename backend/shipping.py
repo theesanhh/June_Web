@@ -75,7 +75,7 @@ def fulfillment_lines(conn: Connection) -> list[dict]:
                c.name AS customer_name, c.instagram AS customer_instagram
         FROM order_items i JOIN orders o ON o.id = i.order_id
         JOIN customers c ON c.id = o.customer_id LEFT JOIN customer_links link ON link.linked_id = c.id
-        WHERE o.status = 'confirmed' ORDER BY o.confirmed_at, i.id
+        WHERE o.status = 'confirmed' AND i.removed_at IS NULL ORDER BY o.confirmed_at, i.id
     ''')).mappings().all()
     received_rows = conn.execute(text('''
         SELECT order_item_id, purchase_position, received_position, SUM(good) AS good

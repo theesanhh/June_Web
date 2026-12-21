@@ -122,7 +122,7 @@ def reserve_candidates(lot_id: int, engine: AdminDatabase):
             ), 0) - COALESCE((SELECT SUM(a.quantity) FROM stock_allocations a
                               WHERE a.order_item_id = i.id AND a.released_at IS NULL), 0) AS remaining
             FROM order_items i JOIN orders o ON o.id = i.order_id JOIN customers c ON c.id = o.customer_id
-            WHERE o.status = 'confirmed' AND i.product_id = :product_id AND i.variant_id IS :variant_id
+            WHERE o.status = 'confirmed' AND i.removed_at IS NULL AND i.product_id = :product_id AND i.variant_id IS :variant_id
                 AND json_extract(i.product_snapshot, '$.set') IS NULL
             ORDER BY o.confirmed_at, i.id
         '''), lot).mappings().all()
@@ -147,7 +147,7 @@ def reserve_stock(lot_id: int, payload: ReserveInput, engine: AdminDatabase):
             SELECT i.id, i.quantity - COALESCE((SELECT SUM(a.quantity) FROM purchase_allocations a WHERE a.order_item_id = i.id), 0)
                 - COALESCE((SELECT SUM(a.quantity) FROM stock_allocations a
                             WHERE a.order_item_id = i.id AND a.released_at IS NULL), 0) AS remaining
-            FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.status = 'confirmed' AND i.id = :item
+            FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.status = 'confirmed' AND i.removed_at IS NULL AND i.id = :item
                 AND i.product_id = :product_id AND i.variant_id IS :variant_id AND json_extract(i.product_snapshot, '$.set') IS NULL
         '''), lot | {'item': payload.order_item_id}).mappings().one_or_none()
         if line is None or line['remaining'] < payload.quantity:

@@ -52,7 +52,7 @@ def demand_lines(item: dict) -> list[dict]:
 def order_demands(conn: Connection) -> list[dict]:
     items = conn.execute(text('''
         SELECT i.* FROM order_items i JOIN orders o ON o.id = i.order_id
-        WHERE o.status = 'confirmed' ORDER BY o.confirmed_at, i.id
+        WHERE o.status = 'confirmed' AND i.removed_at IS NULL ORDER BY o.confirmed_at, i.id
     ''')).mappings().all()
     purchased = conn.execute(text('''
         SELECT order_item_id, component_position, SUM(quantity) AS placed

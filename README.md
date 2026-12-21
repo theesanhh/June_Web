@@ -71,6 +71,8 @@ Mục **Xem trước Excel lịch sử** hiển thị sheet, ô mẫu và số t
 
 Mục **Đơn hàng** cho phép lưu một bản nháp, nhập giá và giảm giá theo dòng hoặc toàn đơn, rồi chốt và xác nhận cọc thực nhận. Có thể chốt trước khi có địa chỉ. Giá, biến thể và cấu hình set được chụp lại trên dòng đơn khi lưu nháp để giữ nguyên dữ liệu của đơn đã chốt. Tiền nhận bổ sung được ghi theo từng ngày giao dịch và cộng vào tổng thực nhận của đơn gốc.
 
+Trước khi tạo lần giao, Admin có thể thêm sản phẩm, đổi hoặc bỏ phần chưa đặt và chưa giữ hàng trong kho. Hệ thống giữ phần đã mua hoặc đã giữ, lưu dữ liệu trước và sau thay đổi, và tính lại mức cọc yêu cầu theo các dòng còn lại.
+
 Mục **Hàng cần đặt** tổng hợp số lượng còn thiếu từ đơn đã chốt. Admin chọn số lượng theo từng dòng nhu cầu trong mỗi đợt đặt. Set được tính nguyên set hoặc theo thành phần tùy cấu hình lưu lúc nhập đơn.
 
 Mở một đợt đặt để kiểm hàng theo từng phần hàng về, nhập mã kiện và ghi riêng số lượng tốt hoặc lỗi. Set đặt nguyên được tách thành các món vật lý khi kiểm hàng.

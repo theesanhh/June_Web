@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import ExcelImportPreview from './ExcelImportPreview'
+import OrderAmendments from './OrderAmendments'
 import ProductImageSearch from './ProductImageSearch'
 import { productsRequest, vnd } from './catalogClient'
 
@@ -11,7 +12,7 @@ type Line = { id: number; product_id: number; variant_id: number | null; quantit
   line_discount: number; notes: string; product_snapshot: { sku: string; name: string; attributes: string[] } }
 type Summary = { id: number; status: 'draft' | 'confirmed' | 'completed' | 'cancelled'; customer_name: string;
   customer_instagram: string | null; total_amount: number; confirmed_at: number | null }
-type Order = Summary & { customer_id: number; notes: string; order_discount: number; required_deposit: number | null;
+export type Order = Summary & { customer_id: number; notes: string; order_discount: number; required_deposit: number | null;
   received_deposit: number; items: Line[]; version: number; gross_amount: number; line_discount_total: number;
   cancellation: { reason: string; disposition: 'refund' | 'held_outside' | 'forfeit'; amount: number; refund_at: number | null } | null;
   payments: { id: number; amount: number; recorded_at: number }[] }
@@ -454,6 +455,7 @@ export default function OrdersPanel({ openDraft = false }: { openDraft?: boolean
           {line.line_discount > 0 && ` · Giảm ${vnd.format(line.line_discount)}`}{line.notes && ` · ${line.notes}`}</li>)}</ul>
         {order.notes && <p className="preserve-lines">{order.notes}</p>}
         <OrderPayments key={order.id} order={order} onSaved={saved} />
+        <OrderAmendments key={`amend-${order.id}`} order={order} onSaved={saved} />
         <OrderCancellation key={`cancel-${order.id}`} order={order} onSaved={saved} />
       </div>}
       <details className="workspace-detail" onToggle={(event) => setTrashOpen(event.currentTarget.open)}>

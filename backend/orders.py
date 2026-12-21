@@ -104,7 +104,7 @@ def load_order(conn: Connection, order_id: int) -> dict:
     '''), {'id': order_id}).mappings().one_or_none()
     if order is None:
         raise HTTPException(status_code=404, detail='Không tìm thấy đơn hàng.')
-    rows = conn.execute(text('SELECT * FROM order_items WHERE order_id = :id ORDER BY id'),
+    rows = conn.execute(text('SELECT * FROM order_items WHERE order_id = :id AND removed_at IS NULL ORDER BY id'),
                         {'id': order_id}).mappings().all()
     items = [dict(row) | {'product_snapshot': json.loads(row['product_snapshot'])} for row in rows]
     payments = conn.execute(text('''
@@ -135,7 +135,7 @@ def list_orders(engine: AdminDatabase, offset: Annotated[int, Query(ge=0)] = 0):
             SELECT o.id, o.status, o.confirmed_at, c.name AS customer_name, c.instagram AS customer_instagram,
                    COALESCE(SUM(i.quantity * i.unit_price - i.line_discount), 0) - o.order_discount AS total_amount
             FROM orders AS o JOIN customers AS c ON c.id = o.customer_id
-            LEFT JOIN order_items AS i ON i.order_id = o.id
+            LEFT JOIN order_items AS i ON i.order_id = o.id AND i.removed_at IS NULL
             WHERE o.trashed_at IS NULL
             GROUP BY o.id ORDER BY o.status = 'draft' DESC, o.id DESC LIMIT 51 OFFSET :offset
         '''), {'offset': offset}).mappings().all()

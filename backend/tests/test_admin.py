@@ -646,3 +646,36 @@ def test_bom_requires_manual_decision_and_ignores_carrier_failure(client: TestCl
     assert client.get(customer_path).json()['bom_count'] == 0
     assert client.delete(SESSION).status_code == 204
     assert client.put('/api/shipments/2/bom', json=decision).status_code == 401
+
+
+def test_order_amendment_preserves_purchased_quantity_and_historical_line_ids(client: TestClient):
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    customer = client.post('/api/customers', json={'name': 'Khách đổi size'}).json()
+    product = client.post('/api/products', json={'sku': 'EDIT-01', 'name': 'Áo', 'sale_price': 200_000}).json()
+    variant = client.post(f"/api/products/{product['id']}/variants", json={'size': 'L'}).json()
+    initial = {'product_id': product['id'], 'quantity': 3, 'unit_price': 200_000, 'line_discount': 30_000}
+    draft = client.put('/api/orders/draft', json={'customer_id': customer['id'], 'items': [initial]}).json()
+    order_path = f"/api/orders/{draft['id']}"
+    confirmed = client.post(f'{order_path}/confirm', json={'version': draft['version'], 'received_deposit': 150_000}).json()
+    original_id = confirmed['items'][0]['id']
+    purchase = {'request_id': str(uuid4()), 'allocations': [{'order_item_id': original_id, 'component_position': -1, 'quantity': 1}]}
+    assert client.post('/api/procurement/batches', json=purchase).status_code == 201
+    path = f'{order_path}/amendments'
+    assert client.get(path).json()['locked'][str(original_id)] == 1
+    changes = {'version': confirmed['version'], 'line_id': original_id, 'order_discount': 0, 'reason': 'Đổi hai áo chưa đặt sang size L',
+               'replacement': {**initial, 'variant_id': variant['id'], 'quantity': 2, 'line_discount': 20_000}}
+    response = client.post(path, json=changes)
+    assert response.status_code == 200
+    saved = response.json()
+    original, replacement = saved['items']
+    assert original['id'] == original_id and original['quantity'] == 1 and original['line_discount'] == 10_000
+    assert replacement['variant_id'] == variant['id'] and replacement['quantity'] == 2
+    assert saved['received_deposit'] == 150_000 and saved['total_amount'] == 570_000
+    assert client.post(path, json=changes).status_code == 409
+    assert client.post(path, json={**changes, 'version': saved['version']}).status_code == 409
+    removed = client.post(path, json={'version': saved['version'], 'line_id': replacement['id'],
+                                     'order_discount': 0, 'reason': 'Bỏ phần chưa đặt'})
+    assert removed.status_code == 200 and len(removed.json()['items']) == 1
+    assert client.get('/api/procurement/demand').json() == []
+    assert len(client.get(path).json()['history']) == 2
