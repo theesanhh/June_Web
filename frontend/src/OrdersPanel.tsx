@@ -14,6 +14,7 @@ type Order = Summary & { customer_id: number; notes: string; order_discount: num
   cancellation: { reason: string; disposition: 'refund' | 'held_outside' | 'forfeit'; amount: number; refund_at: number | null } | null;
   payments: { id: number; amount: number; recorded_at: number }[] }
 type OrderPage = { items: Summary[]; has_more: boolean }
+type TrashItem = Pick<Summary, 'id' | 'customer_name' | 'customer_instagram'> & { trashed_at: number; expires_at: number }
 
 const statusLabels = { draft: 'Bản nháp', confirmed: 'Chờ hàng', completed: 'Hoàn thành', cancelled: 'Đã hủy' }
 
@@ -32,7 +33,7 @@ function write(method: 'PUT' | 'POST', payload: object): RequestInit {
     signal: AbortSignal.timeout(10000) }
 }
 
-function customerName(item: Summary) {
+function customerName(item: Pick<Summary, 'customer_name' | 'customer_instagram'>) {
   return item.customer_name || (item.customer_instagram ? `@${item.customer_instagram}` : 'Khách hàng')
 }
 
@@ -141,7 +142,9 @@ function OrderPayments({ order, onSaved }: { order: Order; onSaved: (order: Orde
   )
 }
 
-function DraftEditor({ draft, onSaved, onClose }: { draft: Order | null; onSaved: (order: Order) => void; onClose: () => void }) {
+function DraftEditor({ draft, onSaved, onClose, onDiscarded }: {
+  draft: Order | null; onSaved: (order: Order) => void; onClose: () => void; onDiscarded: () => void
+}) {
   const [customers, setCustomers] = useState<CustomerOption[]>([])
   const [customerQuery, setCustomerQuery] = useState('')
   const [customerId, setCustomerId] = useState(draft?.customer_id ?? 0)
@@ -235,6 +238,20 @@ function DraftEditor({ draft, onSaved, onClose }: { draft: Order | null; onSaved
     }
   }
 
+  async function discard() {
+    if (!draft || !window.confirm(`Đưa bản nháp #${draft.id} vào thùng rác trong 30 ngày?`)) return
+    setPending(true)
+    setError('')
+    try {
+      await request(`/api/orders/${draft.id}/draft?version=${draft.version}`, { method: 'DELETE', signal: AbortSignal.timeout(10000) })
+      onDiscarded()
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Không thể bỏ bản nháp.')
+    } finally {
+      setPending(false)
+    }
+  }
+
   return (
     <div className="workspace-detail">
       <h3>{draft ? `Đơn nháp #${draft.id}` : 'Thêm đơn hàng mới'}</h3>
@@ -292,6 +309,7 @@ function DraftEditor({ draft, onSaved, onClose }: { draft: Order | null; onSaved
         <div className="actions">
           <button type="submit" disabled={pending || !customerId}>Lưu nháp</button>
           <button type="button" disabled={pending} onClick={onClose}>Đóng</button>
+          {draft && <button type="button" disabled={pending} onClick={() => void discard()}>Chuyển vào thùng rác</button>}
         </div>
       </form>
       {draft && !dirty && draft.items.length > 0 && (
@@ -313,6 +331,9 @@ export default function OrdersPanel() {
   const [view, setView] = useState<{ mode: 'closed' | 'loading' } | { mode: 'open'; order: Order | null }>({ mode: 'closed' })
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
+  const [trashOpen, setTrashOpen] = useState(false)
+  const [trash, setTrash] = useState<TrashItem[] | null>(null)
+  const [restoring, setRestoring] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -323,6 +344,17 @@ export default function OrdersPanel() {
     })
     return () => controller.abort()
   }, [offset, refresh])
+
+  useEffect(() => {
+    if (!trashOpen) return
+    const controller = new AbortController()
+    request<TrashItem[]>('/api/orders/trash', { signal: controller.signal }).then((data) => {
+      if (!controller.signal.aborted) setTrash(data)
+    }).catch((failure: Error) => {
+      if (!controller.signal.aborted) setError(failure.message)
+    })
+    return () => controller.abort()
+  }, [trashOpen, refresh])
 
   async function open(path: string) {
     setView({ mode: 'loading' })
@@ -338,6 +370,18 @@ export default function OrdersPanel() {
   function saved(order: Order) {
     setView({ mode: 'open', order })
     setRefresh((value) => value + 1)
+  }
+
+  async function restore(id: number) {
+    setRestoring(true)
+    setError('')
+    try {
+      saved(await request<Order>(`/api/orders/trash/${id}/restore`, write('POST', {})))
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Không thể khôi phục bản nháp.')
+    } finally {
+      setRestoring(false)
+    }
   }
 
   const order = view.mode === 'open' ? view.order : null
@@ -361,7 +405,10 @@ export default function OrdersPanel() {
         <button type="button" disabled={!page?.has_more} onClick={() => setOffset(offset + 50)}>Trang sau</button>
       </div>}
       {view.mode === 'open' && (!order || order.status === 'draft') && (
-        <DraftEditor key={order ? `${order.id}:${order.version}` : 'new'} draft={order} onSaved={saved} onClose={() => setView({ mode: 'closed' })} />
+        <DraftEditor key={order ? `${order.id}:${order.version}` : 'new'} draft={order} onSaved={saved}
+          onClose={() => setView({ mode: 'closed' })} onDiscarded={() => {
+            setView({ mode: 'closed' }); setRefresh((value) => value + 1)
+          }} />
       )}
       {order && order.status !== 'draft' && <div className="workspace-detail">
         <h3>Đơn #{order.id} · {customerName(order)}</h3>
@@ -378,6 +425,14 @@ export default function OrdersPanel() {
         <OrderPayments key={order.id} order={order} onSaved={saved} />
         <OrderCancellation key={`cancel-${order.id}`} order={order} onSaved={saved} />
       </div>}
+      <details className="workspace-detail" onToggle={(event) => setTrashOpen(event.currentTarget.open)}>
+        <summary>Thùng rác đơn nháp</summary>
+        {trash?.length === 0 && <p>Không có bản nháp còn thời hạn khôi phục.</p>}
+        {trash && trash.length > 0 && <ul>{trash.map((item) => <li key={item.id} className="actions">
+          <span>#{item.id} · {customerName(item)} · Khôi phục đến {moneyDate.format(item.expires_at * 1000)}</span>
+          <button type="button" disabled={restoring} onClick={() => void restore(item.id)}>Khôi phục</button>
+        </li>)}</ul>}
+      </details>
     </section>
   )
 }

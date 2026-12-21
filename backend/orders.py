@@ -20,6 +20,7 @@ router = APIRouter(prefix='/api/orders', tags=['orders'])
 Reference = Annotated[int, Field(strict=True, gt=0)]
 Notes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)]
 VIETNAM = timezone(timedelta(hours=7))
+TRASH_RETENTION_SECONDS = 30 * 24 * 60 * 60
 
 
 class OrderLine(BaseModel):
@@ -93,7 +94,7 @@ def suggested_deposit(conn: Connection, items: list[dict]) -> int | None:
 def load_order(conn: Connection, order_id: int) -> dict:
     order = conn.execute(text('''
         SELECT o.*, c.name AS customer_name, c.instagram AS customer_instagram FROM orders AS o
-        JOIN customers AS c ON c.id = o.customer_id WHERE o.id = :id
+        JOIN customers AS c ON c.id = o.customer_id WHERE o.id = :id AND o.trashed_at IS NULL
     '''), {'id': order_id}).mappings().one_or_none()
     if order is None:
         raise HTTPException(status_code=404, detail='Không tìm thấy đơn hàng.')
@@ -114,6 +115,13 @@ def load_order(conn: Connection, order_id: int) -> dict:
             | order_totals(items, order['order_discount']))
 
 
+def purge_expired_drafts(conn: Connection, cutoff: int) -> None:
+    conn.execute(text('''
+        DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE status = 'draft' AND trashed_at <= :cutoff)
+    '''), {'cutoff': cutoff})
+    conn.execute(text("DELETE FROM orders WHERE status = 'draft' AND trashed_at <= :cutoff"), {'cutoff': cutoff})
+
+
 @router.get('')
 def list_orders(engine: AdminDatabase, offset: Annotated[int, Query(ge=0)] = 0):
     with engine.connect() as conn:
@@ -122,6 +130,7 @@ def list_orders(engine: AdminDatabase, offset: Annotated[int, Query(ge=0)] = 0):
                    COALESCE(SUM(i.quantity * i.unit_price - i.line_discount), 0) - o.order_discount AS total_amount
             FROM orders AS o JOIN customers AS c ON c.id = o.customer_id
             LEFT JOIN order_items AS i ON i.order_id = o.id
+            WHERE o.trashed_at IS NULL
             GROUP BY o.id ORDER BY o.status = 'draft' DESC, o.id DESC LIMIT 51 OFFSET :offset
         '''), {'offset': offset}).mappings().all()
     return {'items': rows[:50], 'has_more': len(rows) > 50}
@@ -130,7 +139,7 @@ def list_orders(engine: AdminDatabase, offset: Annotated[int, Query(ge=0)] = 0):
 @router.get('/draft')
 def get_draft(engine: AdminDatabase):
     with engine.connect() as conn:
-        order_id = conn.execute(text("SELECT id FROM orders WHERE status = 'draft'")).scalar_one_or_none()
+        order_id = conn.execute(text("SELECT id FROM orders WHERE status = 'draft' AND trashed_at IS NULL")).scalar_one_or_none()
         return load_order(conn, order_id) if order_id is not None else None
 
 
@@ -142,9 +151,10 @@ def save_draft(payload: DraftInput, engine: AdminDatabase):
     with engine.begin() as conn:
         conn.exec_driver_sql('BEGIN IMMEDIATE')
         find_customer(conn, payload.customer_id)
-        existing = conn.execute(text("SELECT id, version FROM orders WHERE status = 'draft'")).mappings().one_or_none()
+        existing = conn.execute(text("SELECT id, version FROM orders WHERE status = 'draft' AND trashed_at IS NULL")).mappings().one_or_none()
         if payload.version != (existing['version'] if existing else None):
             raise HTTPException(status_code=409, detail='Đơn nháp đã thay đổi. Hãy tải lại.')
+        purge_expired_drafts(conn, int(time.time()) - TRASH_RETENTION_SECONDS)
         for item in items:
             item['product_snapshot'] = snapshot_item(conn, item)
         required = suggested_deposit(conn, items)
@@ -156,17 +166,65 @@ def save_draft(payload: DraftInput, engine: AdminDatabase):
             '''), values | {'id': order_id, 'required': required})
             conn.execute(text('DELETE FROM order_items WHERE order_id = :id'), {'id': order_id})
         else:
-            result = conn.execute(text('''
-                INSERT INTO orders (customer_id, status, notes, order_discount, required_deposit)
-                VALUES (:customer_id, 'draft', :notes, :order_discount, :required)
-            '''), values | {'required': required})
-            order_id = result.lastrowid
+            order_id = conn.execute(text('UPDATE order_id_sequence SET last_id = last_id + 1 WHERE id = 1 RETURNING last_id')).scalar_one()
+            conn.execute(text('''
+                INSERT INTO orders (id, customer_id, status, notes, order_discount, required_deposit)
+                VALUES (:id, :customer_id, 'draft', :notes, :order_discount, :required)
+            '''), values | {'id': order_id, 'required': required})
         if items:
             conn.execute(text('''
                 INSERT INTO order_items (order_id, product_id, variant_id, product_snapshot, quantity, unit_price, line_discount, notes)
                 VALUES (:order_id, :product_id, :variant_id, :product_snapshot, :quantity, :unit_price, :line_discount, :notes)
             '''), [item | {'order_id': order_id, 'product_snapshot': json.dumps(item['product_snapshot'], ensure_ascii=False)}
                    for item in items])
+        return load_order(conn, order_id)
+
+
+@router.get('/trash')
+def list_trash(engine: AdminDatabase):
+    cutoff = int(time.time()) - TRASH_RETENTION_SECONDS
+    with engine.connect() as conn:
+        rows = conn.execute(text('''
+            SELECT o.id, o.trashed_at, c.name AS customer_name, c.instagram AS customer_instagram
+            FROM orders o JOIN customers c ON c.id = o.customer_id
+            WHERE o.status = 'draft' AND o.trashed_at > :cutoff ORDER BY o.trashed_at DESC, o.id DESC
+        '''), {'cutoff': cutoff}).mappings().all()
+    return [dict(row) | {'expires_at': row['trashed_at'] + TRASH_RETENTION_SECONDS} for row in rows]
+
+
+@router.delete('/{order_id}/draft')
+def discard_draft(order_id: int, version: Annotated[int, Query(ge=1)], engine: AdminDatabase):
+    with engine.begin() as conn:
+        conn.exec_driver_sql('BEGIN IMMEDIATE')
+        now = int(time.time())
+        purge_expired_drafts(conn, now - TRASH_RETENTION_SECONDS)
+        result = conn.execute(text('''
+            UPDATE orders SET trashed_at = :time, version = version + 1
+            WHERE id = :id AND status = 'draft' AND trashed_at IS NULL AND version = :version
+        '''), {'time': now, 'id': order_id, 'version': version})
+        if result.rowcount != 1:
+            replay = conn.execute(text('''
+                SELECT 1 FROM orders WHERE id = :id AND status = 'draft' AND trashed_at IS NOT NULL AND version = :next
+            '''), {'id': order_id, 'next': version + 1}).scalar()
+            if not replay:
+                raise HTTPException(status_code=409, detail='Bản nháp đã thay đổi hoặc không còn tồn tại.')
+        return {'id': order_id}
+
+
+@router.post('/trash/{order_id}/restore')
+def restore_draft(order_id: int, engine: AdminDatabase):
+    with engine.begin() as conn:
+        conn.exec_driver_sql('BEGIN IMMEDIATE')
+        cutoff = int(time.time()) - TRASH_RETENTION_SECONDS
+        if conn.execute(text("SELECT 1 FROM orders WHERE status = 'draft' AND trashed_at IS NULL LIMIT 1")).scalar():
+            raise HTTPException(status_code=409, detail='Đã có một đơn nháp. Hãy chốt hoặc đưa bản nháp đó vào thùng rác trước.')
+        result = conn.execute(text('''
+            UPDATE orders SET trashed_at = NULL, version = version + 1
+            WHERE id = :id AND status = 'draft' AND trashed_at > :cutoff
+        '''), {'id': order_id, 'cutoff': cutoff})
+        if result.rowcount != 1:
+            raise HTTPException(status_code=404, detail='Không tìm thấy bản nháp còn thời hạn khôi phục.')
+        purge_expired_drafts(conn, cutoff)
         return load_order(conn, order_id)
 
 
@@ -217,4 +275,5 @@ def add_deposit(order_id: int, payload: DepositInput, engine: AdminDatabase):
         conn.execute(text('''
             INSERT INTO order_payments (order_id, amount, recorded_at, request_id) VALUES (:order, :amount, :time, :key)
         '''), {'order': order_id, 'amount': payload.amount, 'time': received_at, 'key': request_id})
+        conn.execute(text('UPDATE orders SET version = version + 1 WHERE id = :id'), {'id': order_id})
         return load_order(conn, order_id)

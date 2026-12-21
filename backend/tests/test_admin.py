@@ -271,7 +271,7 @@ def test_confirm_order_without_address_and_keep_quoted_price(client: TestClient)
     assert client.post(f'{path}/payments', json={**deposit, 'amount': 30_000}).status_code == 409
     assert len(client.get(path).json()['payments']) == 2
     refund_day = client.get('/api/finance/summary').json()['end']
-    cancellation = {'version': confirmed['version'], 'reason': 'Khách đổi ý', 'disposition': 'refund', 'refunded_on': refund_day}
+    cancellation = {'version': outcome.json()['version'], 'reason': 'Khách đổi ý', 'disposition': 'refund', 'refunded_on': refund_day}
     assert client.post(f'{path}/cancel', json={**cancellation, 'disposition': 'forfeit', 'refunded_on': None}).status_code == 422
     result = client.post(f'{path}/cancel', json=cancellation)
     assert result.status_code == 200 and result.json()['status'] == 'cancelled'
@@ -427,3 +427,31 @@ def test_inspected_stock_reduces_procurement_and_prevents_overallocation(client:
                                                     'disposition': 'held_outside'}).status_code == 200
     assert next(item for item in client.get('/api/inventory').json()['items'] if item['id'] == lot_id)['available'] == 1
     assert client.get('/api/shipments/ready').json() == []
+
+
+def test_draft_trash_restore_and_retention(client: TestClient):
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    customer = client.post('/api/customers', json={'name': 'Khách lưu nháp'}).json()
+    values = {'customer_id': customer['id'], 'items': [], 'notes': 'Bản nháp A'}
+    draft = client.put('/api/orders/draft', json=values).json()
+    draft_id = draft['id']
+    trash = f'/api/orders/trash/{draft_id}/restore'
+    assert client.delete(f"/api/orders/{draft_id}/draft?version={draft['version']}").status_code == 200
+    assert client.get(f'/api/orders/{draft_id}').status_code == 404
+    assert client.get('/api/orders/trash').json()[0]['id'] == draft_id
+    assert client.get('/api/orders/draft').json() is None
+    second = client.put('/api/orders/draft', json=values).json()
+    assert client.post(trash).status_code == 409
+    assert client.delete(f"/api/orders/{second['id']}/draft?version={second['version']}").status_code == 200
+    restored = client.post(trash).json()
+    assert restored['id'] == draft_id and restored['notes'] == 'Bản nháp A'
+    assert client.delete(f"/api/orders/{draft_id}/draft?version={restored['version']}").status_code == 200
+    with client.app.state.engine.begin() as conn:
+        conn.execute(text('UPDATE orders SET trashed_at = :expired'), {'expired': int(time.time()) - 31 * 86400})
+    assert client.get('/api/orders/trash').json() == []
+    assert client.post(trash).status_code == 404
+    third = client.put('/api/orders/draft', json=values).json()
+    assert third['id'] > second['id']
+    with client.app.state.engine.connect() as conn:
+        assert conn.execute(text('SELECT COUNT(*) FROM orders')).scalar_one() == 1
