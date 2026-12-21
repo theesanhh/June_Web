@@ -77,6 +77,8 @@ Sau khi đăng nhập, chọn **Tải bản sao lưu dữ liệu và ảnh** tro
 .\.venv\Scripts\python.exe -m backend.backup create
 ```
 
+Trong lúc ứng dụng đang chạy, June OMS tạo tối đa một bản sao tự động mỗi ngày theo giờ Việt Nam. Bản sao nằm trong thư mục `backups` cạnh SQLite. Có thể đặt `JUNE_AUTO_BACKUP=0` nếu cần tắt lịch này. Chính sách xóa bản sao cũ và sao lưu Google Drive sẽ được chốt riêng.
+
 Gói ZIP chứa SQLite, ảnh catalog và manifest kiểm tra toàn vẹn từng tệp. Giữ gói sao lưu trong thư mục riêng tư vì có dữ liệu cửa hàng và thông tin xác thực Admin. Các phiên đăng nhập bị loại khỏi bản sao. Để phục hồi, chọn một đường dẫn SQLite mới rồi trỏ `JUNE_DB_PATH` vào tệp đó khi chạy migration và khởi động ứng dụng. Ảnh được phục hồi vào thư mục dữ liệu cạnh SQLite.
 
 ```powershell

@@ -1,5 +1,7 @@
+import asyncio
 import logging
-from contextlib import asynccontextmanager
+import os
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Literal
 
@@ -10,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.auth import router as admin_router
+from backend.automatic_backup import run_daily_backup
 from backend.backup_routes import router as backup_router
 from backend.cancellations import router as cancellations_router
 from backend.catalog import router as catalog_router
@@ -39,14 +42,20 @@ class Health(BaseModel):
 def create_app(db_path: Path | None = None, dist_dir: Path | None = None) -> FastAPI:
     path = db_path if db_path is not None else database_path()
     dist = dist_dir if dist_dir is not None else ROOT / 'frontend' / 'dist'
+    automatic_backup = db_path is None and os.environ.get('JUNE_AUTO_BACKUP', '1') != '0'
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.db_path = path
         app.state.engine = open_database(path)
+        backup_task = asyncio.create_task(run_daily_backup(path)) if automatic_backup else None
         try:
             yield
         finally:
+            if backup_task is not None:
+                backup_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await backup_task
             app.state.engine.dispose()
 
     app = FastAPI(title='June OMS', version='0.1.0', lifespan=lifespan)
