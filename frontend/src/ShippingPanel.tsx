@@ -10,11 +10,14 @@ type Amounts = { goods: number; line_discount: number; order_discount: number; s
   deposit_previously_applied: boolean; freeship_eligible: boolean; freeship_units: number; split: boolean }
 type ShipmentList = { id: number; status: string; recipient_name: string; cod: number }
 type Shipment = Omit<ShipmentList, 'cod'> & { recipient_phone: string; address: string; service_pending: boolean; amounts: Amounts;
+  carrier: string | null; tracking_code: string | null; failure_source: 'customer' | 'carrier' | 'other' | null;
+  failure_notes: string | null;
   items: { order_item_id: number; order_id: number; quantity: number; product_snapshot: Snapshot; notes: string }[] }
 type Address = { id: number; recipient_name: string; recipient_phone: string | null; address: string }
 
 const statusLabels: Record<string, string> = { picking: 'Soạn hàng', packed: 'Đã đóng gói', dispatched: 'Đang giao',
   delivered: 'Đã giao', failed: 'Giao thất bại', returned: 'Đã hoàn' }
+const failureLabels = { customer: 'Khách hàng', carrier: 'Hãng vận chuyển', other: 'Nguyên nhân khác' }
 
 async function read<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { cache: 'no-store', ...init })
@@ -45,6 +48,51 @@ function ShipmentAmounts({ values }: { values: Amounts }) {
       {values.deposit_exceeds_recorded && <p className="form-error">Cọc trừ vượt tiền đã ghi nhận của các đơn được chọn.</p>}
       {values.deposit_previously_applied && <p className="form-error">Đã trừ cọc ở một lần giao trước.</p>}
       {values.excess_deposit > 0 && <p className="form-error">Cọc trừ vượt số phải thu {vnd.format(values.excess_deposit)}.</p>}
+    </div>
+  )
+}
+
+function TransportControls({ shipment, pending, update }: {
+  shipment: Shipment; pending: boolean; update: (action: string, payload?: object) => Promise<void>
+}) {
+  return (
+    <div className="workspace-detail">
+      <h4>Vận chuyển</h4>
+      <p>{statusLabels[shipment.status]}{shipment.carrier && ` · ${shipment.carrier} · ${shipment.tracking_code}`}</p>
+      {shipment.failure_source && <p>{failureLabels[shipment.failure_source]}{shipment.failure_notes && ` · ${shipment.failure_notes}`}</p>}
+      {shipment.service_pending && <button type="button" disabled={pending} onClick={() => void update('service-completed')}>Xác nhận xong dịch vụ ngoài</button>}
+      {shipment.status === 'packed' && !shipment.service_pending && <form className="stacked-form workspace-detail" onSubmit={(event) => {
+        event.preventDefault()
+        void update('dispatch', Object.fromEntries(new FormData(event.currentTarget)))
+      }}>
+        <div className="form-grid">
+          <label>Hãng vận chuyển<input name="carrier" maxLength={120} required disabled={pending} /></label>
+          <label>Mã vận đơn<input name="tracking_code" maxLength={120} required disabled={pending} /></label>
+        </div>
+        <button type="submit" disabled={pending}>Xác nhận bàn giao</button>
+      </form>}
+      {shipment.status === 'dispatched' && <>
+        <button type="button" disabled={pending} onClick={() => {
+          if (window.confirm('Xác nhận khách đã nhận hàng?')) void update('delivered')
+        }}>Khách đã nhận</button>
+        <details className="workspace-detail">
+          <summary>Ghi nhận giao thất bại</summary>
+          <form className="stacked-form" onSubmit={(event) => {
+            event.preventDefault()
+            void update('failed', Object.fromEntries(new FormData(event.currentTarget)))
+          }}>
+            <label>Nguyên nhân<select name="source" disabled={pending}>
+              <option value="carrier">Hãng vận chuyển</option><option value="customer">Khách hàng</option>
+              <option value="other">Nguyên nhân khác</option>
+            </select></label>
+            <label>Ghi chú<textarea name="notes" maxLength={4000} rows={2} disabled={pending} /></label>
+            <button type="submit" disabled={pending}>Lưu kết quả giao thất bại</button>
+          </form>
+        </details>
+      </>}
+      {shipment.status === 'failed' && <button type="button" disabled={pending} onClick={() => {
+        if (window.confirm('Xác nhận kiện hàng đã thực tế hoàn về?')) void update('returned')
+      }}>Xác nhận hàng đã hoàn về</button>}
     </div>
   )
 }
@@ -123,12 +171,12 @@ export default function ShippingPanel() {
     }
   }
 
-  async function open(id: number, pack = false) {
+  async function open(id: number, action?: string, payload: object = {}) {
     setMessage('')
     setPending(true)
     try {
-      setDetail(await read<Shipment>(`/api/shipments/${id}${pack ? '/pack' : ''}`, pack ? post({}) : undefined))
-      if (pack) setReload((value) => value + 1)
+      setDetail(await read<Shipment>(`/api/shipments/${id}${action ? `/${action}` : ''}`, action ? post(payload) : undefined))
+      if (action) setReload((value) => value + 1)
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Không thể cập nhật lần giao.')
     } finally {
@@ -199,8 +247,9 @@ export default function ShippingPanel() {
           {detail.service_pending && <p className="form-error">Dịch vụ ngoài chưa hoàn thành.</p>}
           <div className="actions">
             <button type="button" onClick={() => window.print()}>In phiếu soạn</button>
-            {detail.status === 'picking' && <button type="button" disabled={pending} onClick={() => void open(detail.id, true)}>Đã đóng gói</button>}
+            {detail.status === 'picking' && <button type="button" disabled={pending} onClick={() => void open(detail.id, 'pack')}>Đã đóng gói</button>}
           </div>
+          <TransportControls key={detail.id} shipment={detail} pending={pending} update={(action, payload) => open(detail.id, action, payload)} />
         </div>}
       </div>
     </section>

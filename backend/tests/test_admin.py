@@ -352,3 +352,21 @@ def test_shipping_quote_split_discount_and_ready_quantity(client: TestClient):
     assert quote['order_discount'] == 10_000 and quote['deposit_previously_applied']
     assert quote['shipping_fee'] == 18_000 and not quote['freeship_eligible']
     assert client.post(f'{path}/{shipment_id}/pack').json()['status'] == 'packed'
+
+    handover = {'carrier': 'Hãng thử', 'tracking_code': 'TRACK-01'}
+    assert client.post(f'{path}/{shipment_id}/dispatch', json=handover).status_code == 409
+    assert client.post(f'{path}/{shipment_id}/service-completed').json()['service_pending'] is False
+    assert client.post(f'{path}/{shipment_id}/dispatch', json=handover).json()['status'] == 'dispatched'
+    assert client.post(f'{path}/{shipment_id}/delivered').json()['status'] == 'delivered'
+    assert client.get(f'/api/orders/{order_id}').json()['status'] == 'confirmed'
+
+    second = client.post(path, json={**preparation, 'request_id': str(uuid4()), 'expected_cod': quote['cod'],
+                                    'items': [{'order_item_id': item, 'quantity': 2}],
+                                    'deposit_applied': 0, 'service_pending': False}).json()
+    second_path = f"{path}/{second['id']}"
+    assert client.post(f'{second_path}/dispatch', json=handover).status_code == 409
+    assert client.post(f'{second_path}/pack').status_code == 200
+    assert client.post(f'{second_path}/dispatch', json=handover).status_code == 409
+    assert client.post(f'{second_path}/dispatch', json={**handover, 'tracking_code': 'TRACK-02'}).status_code == 200
+    assert client.post(f'{second_path}/delivered').json()['status'] == 'delivered'
+    assert client.get(f'/api/orders/{order_id}').json()['status'] == 'completed'

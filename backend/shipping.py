@@ -165,7 +165,8 @@ def quote_shipment(conn: Connection, payload: QuoteInput) -> tuple[dict, list[di
 
 def shipment_detail(conn: Connection, shipment_id: int) -> dict:
     saved = conn.execute(text('''
-        SELECT id, status, recipient_name, recipient_phone, address, service_pending, amounts, created_at, packed_at
+        SELECT id, status, recipient_name, recipient_phone, address, service_pending, amounts, created_at, packed_at,
+               carrier, tracking_code, dispatched_at, delivered_at, failure_source, failure_notes, failed_at, returned_at
         FROM shipments WHERE id = :id
     '''), {'id': shipment_id}).mappings().one_or_none()
     if saved is None:

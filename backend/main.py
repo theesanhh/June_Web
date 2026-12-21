@@ -20,6 +20,7 @@ from backend.product_sets import router as product_sets_router
 from backend.receiving import router as receiving_router
 from backend.settings import router as settings_router
 from backend.shipping import router as shipping_router
+from backend.transport import router as transport_router
 from backend.variants import router as variants_router
 
 logger = logging.getLogger('uvicorn.error')
@@ -72,6 +73,7 @@ def create_app(db_path: Path | None = None, dist_dir: Path | None = None) -> Fas
     app.include_router(procurement_router)
     app.include_router(receiving_router)
     app.include_router(shipping_router)
+    app.include_router(transport_router)
     if (dist / 'index.html').is_file():
         app.mount('/', StaticFiles(directory=dist, html=True), name='frontend')
 

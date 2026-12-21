@@ -57,6 +57,8 @@ Mở một đợt đặt để kiểm hàng theo từng phần hàng về, nhậ
 
 Mục **Soạn hàng** chọn số lượng từ hàng tốt đã kiểm, hỗ trợ giao một phần theo yêu cầu của khách và gộp đơn của cùng khách. Admin chọn địa chỉ, nhập phí và khoản trừ cọc để tính COD, sau đó in phiếu soạn và xác nhận đóng gói.
 
+Admin có thể nhập hãng và mã vận đơn, bàn giao kiện đã đóng gói và cập nhật kết quả giao hoặc hoàn. Đơn chuyển sang hoàn thành khi khách nhận đủ hàng. Mẫu Excel của hãng sẽ cần đối chiếu với tệp thực tế khi chọn được đơn vị vận chuyển.
+
 ## Sao lưu và phục hồi SQLite
 
 Sau khi đăng nhập, chọn **Tải bản sao lưu SQLite** trong **Cài đặt cửa hàng**. Có thể tạo bản sao vào thư mục `data/backups` bằng lệnh dưới đây.
