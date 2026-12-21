@@ -125,3 +125,38 @@ def test_admin_backup_restore_preserves_data_and_excludes_sessions(client: TestC
         assert connection.execute('SELECT COUNT(*) FROM admin_sessions').fetchone() == (0,)
         assert connection.execute('SELECT COUNT(*) FROM admin_account').fetchone() == (1,)
         assert connection.execute("SELECT value FROM shop_settings WHERE key = 'shop_name'").fetchone() == ('June',)
+
+
+def test_customer_phone_matching_and_address_history(client: TestClient):
+    endpoint = '/api/customers'
+    assert client.get(endpoint).status_code == 401
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    assert client.post(endpoint, json={}).status_code == 422
+    buyer = {'name': 'Ánh Nguyễn', 'instagram': '@Anh.Test', 'buyer_phone': '0912 345 678'}
+    response = client.post(endpoint, json=buyer)
+    assert response.status_code == 201
+    customer = response.json()
+    path = f"{endpoint}/{customer['id']}"
+    assert customer['instagram'] == 'anh.test'
+    assert customer['buyer_phone'] == '+84912345678'
+    assert client.get(endpoint, params={'q': 'ÁNH'}).json()['items'][0]['id'] == customer['id']
+    assert client.get(endpoint, params={'q': '0912345678'}).json()['items'][0]['id'] == customer['id']
+    assert client.post(endpoint, json={'instagram': 'anh.test'}).status_code == 409
+
+    other = client.post(endpoint, json={'name': 'Khách mua hộ'}).json()
+    other_path = f"{endpoint}/{other['id']}"
+    address_input = {'recipient_name': 'Ánh', 'recipient_phone': '+84912345678', 'address': 'Địa chỉ cũ'}
+    address_response = client.post(f'{other_path}/addresses', json=address_input)
+    assert address_response.status_code == 201
+    address = address_response.json()
+    assert client.get(path).json()['phone_matches'] == []
+    assert client.put(f"{path}/addresses/{address['id']}", json=address).status_code == 404
+    address_path = f"{other_path}/addresses/{address['id']}"
+    assert client.put(address_path, json={**address, 'address': 'Địa chỉ mới'}).status_code == 200
+    assert client.put(address_path, json=address).status_code == 409
+    detail = client.get(other_path).json()
+    assert [event['snapshot']['address'] for event in detail['history'][:2]] == ['Địa chỉ mới', 'Địa chỉ cũ']
+    assert client.put(other_path, json={**other, 'buyer_phone': '0912345678'}).status_code == 200
+    assert client.put(other_path, json=other).status_code == 409
+    assert client.get(path).json()['phone_matches'][0]['id'] == other['id']

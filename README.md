@@ -43,6 +43,8 @@ Khi sửa giao diện, giữ FastAPI chạy và mở PowerShell thứ hai trong 
 
 Đã triển khai giao diện trạng thái, migration SQLite, đăng nhập Admin, cài đặt cửa hàng và sao lưu SQLite thủ công. Admin có thể đổi tên cửa hàng và đặt ngưỡng giá trị cao cho set bằng VND. Ngưỡng để trống đến khi Admin cấu hình.
 
+Mục **Khách hàng** hỗ trợ tạo và tìm hồ sơ, cập nhật Instagram, lưu nhiều địa chỉ giao hàng và xem lịch sử. Cảnh báo trùng dựa trên số điện thoại người mua đã chuẩn hóa.
+
 ## Sao lưu và phục hồi SQLite
 
 Sau khi đăng nhập, chọn **Tải bản sao lưu SQLite** trong **Cài đặt cửa hàng**. Có thể tạo bản sao vào thư mục `data/backups` bằng lệnh dưới đây.

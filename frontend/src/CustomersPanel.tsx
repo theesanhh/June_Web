@@ -1,0 +1,246 @@
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+
+type Customer = { id: number; name: string; instagram: string | null; buyer_phone: string | null; notes: string; version: number }
+type Address = { id: number; recipient_name: string; recipient_phone: string | null; address: string; version: number }
+type History = { id: number; event: string; created_at: number; snapshot: Partial<Customer & Address> }
+type CustomerDetail = Customer & {
+  addresses: Address[]
+  phone_matches: Pick<Customer, 'id' | 'name' | 'instagram'>[]
+  history: History[]
+}
+type CustomerList = { items: Customer[]; has_more: boolean }
+
+async function customersRequest<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(`/api/customers${path}`, { cache: 'no-store', ...options })
+  if (response.status === 401) throw new Error('Phiên đã hết hạn. Hãy đăng nhập lại.')
+  const data = await response.json()
+  if (!response.ok) {
+    const detail = typeof data.detail === 'string' ? data.detail : data.detail?.[0]?.msg
+    throw new Error(detail || 'Không thể xử lý yêu cầu khách hàng.')
+  }
+  return data
+}
+
+function formValues(event: FormEvent<HTMLFormElement>) {
+  event.preventDefault()
+  return Object.fromEntries(new FormData(event.currentTarget))
+}
+
+function saveOptions(method: 'POST' | 'PUT', body: object): RequestInit {
+  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    signal: AbortSignal.timeout(10000) }
+}
+
+function customerLabel(customer: Pick<Customer, 'id' | 'name' | 'instagram'>) {
+  return customer.name || (customer.instagram ? `@${customer.instagram}` : `Khách #${customer.id}`)
+}
+
+function CustomerForm({ customer, onSaved, onCancel }: {
+  customer?: Customer; onSaved: (id: number) => void; onCancel: () => void
+}) {
+  const [error, setError] = useState('')
+  const [pending, setPending] = useState(false)
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    const values = formValues(event)
+    setPending(true)
+    setError('')
+    try {
+      const saved = await customersRequest<Customer>(customer ? `/${customer.id}` : '',
+        customer ? saveOptions('PUT', { ...values, version: customer.version }) : saveOptions('POST', values))
+      onSaved(saved.id)
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Không thể lưu hồ sơ.')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <form className="stacked-form" onSubmit={save}>
+      <label>Tên khách<input name="name" defaultValue={customer?.name} maxLength={200} /></label>
+      <label>Instagram<input name="instagram" defaultValue={customer?.instagram ?? ''} maxLength={31} /></label>
+      <label>Điện thoại người mua<input name="buyer_phone" type="tel" defaultValue={customer?.buyer_phone ?? ''} maxLength={32} /></label>
+      <label>Ghi chú<textarea name="notes" defaultValue={customer?.notes} maxLength={4000} rows={3} /></label>
+      {error && <p role="alert" className="form-error">{error}</p>}
+      <div className="actions">
+        <button type="submit" disabled={pending}>Lưu hồ sơ</button>
+        <button type="button" onClick={onCancel} disabled={pending}>Hủy</button>
+      </div>
+    </form>
+  )
+}
+
+function AddressForm({ customerId, address, onSaved, onCancel }: {
+  customerId: number; address?: Address; onSaved: () => void; onCancel: () => void
+}) {
+  const [error, setError] = useState('')
+  const [pending, setPending] = useState(false)
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    const values = formValues(event)
+    setError('')
+    setPending(true)
+    try {
+      const base = `/${customerId}/addresses`
+      await customersRequest<Address>(address ? `${base}/${address.id}` : base,
+        address ? saveOptions('PUT', { ...values, version: address.version }) : saveOptions('POST', values))
+      onSaved()
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Không thể lưu địa chỉ.')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <form className="stacked-form" onSubmit={save}>
+      <label>Người nhận<input name="recipient_name" defaultValue={address?.recipient_name} maxLength={200} /></label>
+      <label>Điện thoại người nhận<input name="recipient_phone" type="tel" defaultValue={address?.recipient_phone ?? ''} maxLength={32} /></label>
+      <label>Địa chỉ<textarea name="address" defaultValue={address?.address} maxLength={1000} required rows={3} /></label>
+      {error && <p role="alert" className="form-error">{error}</p>}
+      <div className="actions">
+        <button type="submit" disabled={pending}>Lưu địa chỉ</button>
+        <button type="button" onClick={onCancel} disabled={pending}>Hủy</button>
+      </div>
+    </form>
+  )
+}
+
+const historyLabels: Record<string, string> = {
+  profile_created: 'Tạo hồ sơ', profile_updated: 'Cập nhật hồ sơ', address_added: 'Thêm địa chỉ', address_updated: 'Sửa địa chỉ',
+}
+
+export default function CustomersPanel() {
+  const [search, setSearch] = useState('')
+  const [offset, setOffset] = useState(0)
+  const [list, setList] = useState<CustomerList | null>(null)
+  const [selected, setSelected] = useState<number | null>(null)
+  const [detail, setDetail] = useState<CustomerDetail | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [addressEdit, setAddressEdit] = useState<number | 'new' | null>(null)
+  const [refresh, setRefresh] = useState(0)
+  const [listError, setListError] = useState('')
+  const [detailError, setDetailError] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const query = new URLSearchParams({ q: search, offset: String(offset) })
+    customersRequest<CustomerList>(`?${query}`, { signal: controller.signal }).then((data) => {
+      if (!controller.signal.aborted) { setList(data); setListError('') }
+    }).catch((failure: Error) => {
+      if (!controller.signal.aborted) setListError(failure.message)
+    })
+    return () => controller.abort()
+  }, [search, offset, refresh])
+
+  useEffect(() => {
+    if (selected === null) return
+    const controller = new AbortController()
+    customersRequest<CustomerDetail>(`/${selected}`, { signal: controller.signal }).then((data) => {
+      if (!controller.signal.aborted) { setDetail(data); setDetailError('') }
+    }).catch((failure: Error) => {
+      if (!controller.signal.aborted) setDetailError(failure.message)
+    })
+    return () => controller.abort()
+  }, [selected, refresh])
+
+  function selectCustomer(id: number | null) {
+    if (id !== selected) setDetail(null)
+    setSelected(id)
+    setDetailError('')
+    setEditing(false)
+    setAddressEdit(null)
+    setRefresh((value) => value + 1)
+  }
+
+  return (
+    <section className="panel workspace-panel" aria-labelledby="customers-title">
+      <h2 id="customers-title">Khách hàng</h2>
+      <div className="actions">
+        <form className="inline-form" onSubmit={(event) => {
+          const values = formValues(event)
+          setSearch(String(values.query).trim())
+          setOffset(0)
+          setRefresh((value) => value + 1)
+        }}>
+          <input aria-label="Tìm khách theo tên, Instagram hoặc điện thoại" placeholder="Tên, Instagram hoặc điện thoại" name="query" maxLength={200} />
+          <button type="submit">Tìm</button>
+        </form>
+        <button type="button" onClick={() => { selectCustomer(null); setEditing(true) }}>Thêm khách hàng</button>
+      </div>
+      {listError && <p role="alert" className="form-error">{listError}</p>}
+      {list && list.items.length === 0 && <p>Không tìm thấy khách hàng.</p>}
+      {list && list.items.length > 0 && (
+        <div className="table-scroll">
+          <table>
+            <thead><tr><th>Tên khách</th><th>Instagram</th><th>Điện thoại người mua</th></tr></thead>
+            <tbody>{list.items.map((item) => (
+              <tr key={item.id}>
+                <td><button className="text-button" type="button" onClick={() => selectCustomer(item.id)}>{customerLabel(item)}</button></td>
+                <td>{item.instagram ? `@${item.instagram}` : '—'}</td><td>{item.buyer_phone ?? '—'}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+      {(offset > 0 || list?.has_more) && (
+        <div className="actions">
+          <button type="button" disabled={offset === 0} onClick={() => setOffset((value) => value - 50)}>Trang trước</button>
+          <button type="button" disabled={!list?.has_more} onClick={() => setOffset((value) => value + 50)}>Trang sau</button>
+        </div>
+      )}
+      {detailError && <p role="alert" className="form-error">{detailError}</p>}
+      {editing && (selected === null || detail) && (
+        <div className="workspace-detail">
+          <h3>{detail ? 'Sửa hồ sơ' : 'Thêm khách hàng'}</h3>
+          <CustomerForm key={detail?.id ?? 'new'} customer={detail ?? undefined}
+            onSaved={selectCustomer} onCancel={() => setEditing(false)} />
+        </div>
+      )}
+      {detail && !editing && (
+        <div className="workspace-detail">
+          <h3>{customerLabel(detail)}</h3>
+          <p>Mã khách #{detail.id}{detail.buyer_phone && ` · ${detail.buyer_phone}`}</p>
+          {detail.instagram && <p><a href={`https://www.instagram.com/${detail.instagram}/`} target="_blank" rel="noreferrer">@{detail.instagram}</a></p>}
+          {detail.notes && <p className="preserve-lines">{detail.notes}</p>}
+          <button type="button" onClick={() => setEditing(true)}>Sửa hồ sơ</button>
+          {detail.phone_matches.length > 0 && (
+            <div className="workspace-detail">
+              <h4>Cùng số điện thoại người mua</h4>
+              <ul>{detail.phone_matches.map((match) => (
+                <li key={match.id}><button className="text-button" type="button" onClick={() => selectCustomer(match.id)}>{customerLabel(match)}</button></li>
+              ))}</ul>
+            </div>
+          )}
+          <div className="workspace-detail">
+            <h4>Địa chỉ giao hàng</h4>
+            {detail.addresses.length === 0 && <p>Chưa có địa chỉ.</p>}
+            {detail.addresses.map((address) => (
+              <div key={address.id} className="address-row">
+                <p className="preserve-lines">{[address.recipient_name, address.recipient_phone, address.address].filter(Boolean).join(' · ')}</p>
+                <button type="button" onClick={() => setAddressEdit(address.id)}>Sửa địa chỉ</button>
+              </div>
+            ))}
+            {addressEdit === null ? <button type="button" onClick={() => setAddressEdit('new')}>Thêm địa chỉ</button> : (
+              <AddressForm key={addressEdit} customerId={detail.id} address={detail.addresses.find((item) => item.id === addressEdit)}
+                onCancel={() => setAddressEdit(null)} onSaved={() => { setAddressEdit(null); setRefresh((value) => value + 1) }} />
+            )}
+          </div>
+          <details className="workspace-detail">
+            <summary>Lịch sử thay đổi</summary>
+            <ul>{detail.history.map(({ id, event, created_at, snapshot }) => (
+              <li key={id}>
+                <time dateTime={new Date(created_at * 1000).toISOString()}>{new Date(created_at * 1000).toLocaleString('vi-VN')}</time>
+                {' · '}{historyLabels[event] ?? event}
+                <p className="preserve-lines">{[snapshot.name, snapshot.instagram && `@${snapshot.instagram}`, snapshot.buyer_phone,
+                  snapshot.notes, snapshot.recipient_name, snapshot.recipient_phone, snapshot.address].filter(Boolean).join(' · ')}</p>
+              </li>
+            ))}</ul>
+          </details>
+        </div>
+      )}
+    </section>
+  )
+}

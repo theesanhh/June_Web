@@ -29,6 +29,21 @@ h1 { margin: 0 0 1.5rem; font-size: clamp(1.8rem, 4vw, 2.5rem); }
 .stacked-form label { display: grid; gap: .4rem; font-weight: 600; }
 .stacked-form input, .stacked-form textarea, .stacked-form select { box-sizing: border-box; width: 100%; padding: .65rem .8rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--surface); color: inherit; font: inherit; }
 .stacked-form button { justify-self: start; margin-top: 0; }
+.workspace-nav { margin-block: 1rem; }
+.workspace-nav button[aria-pressed='true'] { border-color: var(--accent); }
+.workspace-panel { max-width: none; margin-bottom: 1rem; }
+.actions, .inline-form { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+.actions button { margin-top: 0; }
+.inline-form input { min-width: min(16rem, 100%); padding: .65rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--surface); color: inherit; font: inherit; }
+.table-scroll { overflow-x: auto; margin-block: 1rem; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: .65rem; border-bottom: 1px solid var(--border); text-align: left; }
+.text-button { margin: 0; padding: .15rem 0; border: 0; text-decoration: underline; }
+.workspace-detail { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.workspace-detail h3, .workspace-detail h4 { margin: 0 0 .75rem; }
+.address-row { margin-block: .75rem; }
+.address-row button { margin-top: .35rem; }
+.preserve-lines { white-space: pre-wrap; overflow-wrap: anywhere; }
 .status { display: flex; align-items: center; gap: .6rem; font-weight: 650; }
 .dot { width: .65rem; height: .65rem; flex: none; border-radius: 50%; background: var(--muted); }
 [data-state='ready'] .dot { background: light-dark(#208157, #66d8a2); }
