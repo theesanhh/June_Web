@@ -3,13 +3,15 @@ import type { FormEvent } from 'react'
 
 type Customer = { id: number; name: string; instagram: string | null; buyer_phone: string | null; notes: string; version: number }
 type Address = { id: number; customer_id: number; recipient_name: string; recipient_phone: string | null; address: string; version: number }
-type History = { id: number; event: string; created_at: number; snapshot: Partial<Customer & Address & { related_customer_id: number }> }
+type History = { id: number; event: string; created_at: number;
+  snapshot: Partial<Customer & Address & { related_customer_id: number; shipment_id: number; counted: boolean }> }
 type ProfileSummary = Pick<Customer, 'id' | 'name' | 'instagram'>
 type CustomerDetail = Customer & {
   addresses: Address[]
   phone_matches: ProfileSummary[]
   linked_profiles: ProfileSummary[]
   primary_customer_id: number | null
+  bom_count: number
   history: History[]
 }
 type CustomerList = { items: Customer[]; has_more: boolean }
@@ -163,6 +165,7 @@ function AddressForm({ customerId, address, onSaved, onCancel }: {
 const historyLabels: Record<string, string> = {
   profile_created: 'Tạo hồ sơ', profile_updated: 'Cập nhật hồ sơ', address_added: 'Thêm địa chỉ', address_updated: 'Sửa địa chỉ',
   profile_linked: 'Liên kết hồ sơ', profile_unlinked: 'Tách hồ sơ',
+  bom_changed: 'Cập nhật quyết định bom hàng',
 }
 
 export default function CustomersPanel() {
@@ -280,6 +283,7 @@ export default function CustomersPanel() {
           <p>Mã khách #{detail.id}{detail.buyer_phone && ` · ${detail.buyer_phone}`}</p>
           {detail.instagram && <p><a href={`https://www.instagram.com/${detail.instagram}/`} target="_blank" rel="noreferrer">@{detail.instagram}</a></p>}
           {detail.notes && <p className="preserve-lines">{detail.notes}</p>}
+          <p>Số lần bom đã xác nhận {detail.bom_count}</p>
           <button type="button" onClick={() => setEditing(true)}>Sửa hồ sơ</button>
           {detail.primary_customer_id && (
             <p>Đã liên kết với <button className="text-button" type="button"
@@ -329,7 +333,8 @@ export default function CustomersPanel() {
                 {' · '}{historyLabels[event] ?? event}
                 <p className="preserve-lines">{[snapshot.name, snapshot.instagram && `@${snapshot.instagram}`, snapshot.buyer_phone,
                   snapshot.notes, snapshot.recipient_name, snapshot.recipient_phone, snapshot.address,
-                  snapshot.related_customer_id && `Hồ sơ #${snapshot.related_customer_id}`].filter(Boolean).join(' · ')}</p>
+                  snapshot.related_customer_id && `Hồ sơ #${snapshot.related_customer_id}`,
+                  snapshot.shipment_id && `Lần giao #${snapshot.shipment_id} · ${snapshot.counted ? 'Tính bom' : 'Không tính bom'}`].filter(Boolean).join(' · ')}</p>
               </li>
             ))}</ul>
           </details>

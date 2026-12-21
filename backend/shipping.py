@@ -178,7 +178,15 @@ def shipment_detail(conn: Connection, shipment_id: int) -> dict:
         FROM shipment_items s JOIN order_items i ON i.id = s.order_item_id
         WHERE s.shipment_id = :id ORDER BY i.order_id, i.id
     '''), {'id': shipment_id}).mappings().all()
+    buyers = conn.execute(text('''
+        SELECT DISTINCT c.id, c.name, c.instagram FROM shipment_items s JOIN order_items i ON i.id = s.order_item_id
+        JOIN orders o ON o.id = i.order_id JOIN customers c ON c.id = o.customer_id WHERE s.shipment_id = :id ORDER BY c.id
+    '''), {'id': shipment_id}).mappings().all()
+    bom = conn.execute(text('''
+        SELECT customer_id, counted, notes, decided_at FROM customer_bom_records WHERE shipment_id = :id
+    '''), {'id': shipment_id}).mappings().one_or_none()
     return dict(saved) | {'service_pending': bool(saved['service_pending']), 'amounts': json.loads(saved['amounts']),
+                          'buyers': buyers, 'bom': dict(bom) | {'counted': bool(bom['counted'])} if bom else None,
                           'items': [dict(item) | {'product_snapshot': json.loads(item['product_snapshot'])} for item in items]}
 
 

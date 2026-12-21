@@ -12,6 +12,8 @@ type ShipmentList = { id: number; status: string; recipient_name: string; cod: n
 type Shipment = Omit<ShipmentList, 'cod'> & { recipient_phone: string; address: string; service_pending: boolean; amounts: Amounts;
   carrier: string | null; tracking_code: string | null; failure_source: 'customer' | 'carrier' | 'other' | null;
   failure_notes: string | null;
+  buyers: { id: number; name: string; instagram: string | null }[];
+  bom: { customer_id: number; counted: boolean; notes: string } | null;
   items: { order_item_id: number; order_id: number; quantity: number; product_snapshot: Snapshot; notes: string }[] }
 type Address = { id: number; recipient_name: string; recipient_phone: string | null; address: string }
 
@@ -93,6 +95,24 @@ function TransportControls({ shipment, pending, update }: {
       {shipment.status === 'failed' && <button type="button" disabled={pending} onClick={() => {
         if (window.confirm('Xác nhận kiện hàng đã thực tế hoàn về?')) void update('returned')
       }}>Xác nhận hàng đã hoàn về</button>}
+      {(shipment.status === 'failed' || shipment.status === 'returned') && <details className="workspace-detail">
+        <summary>{shipment.bom ? (shipment.bom.counted ? 'Đã xác nhận tính bom' : 'Đã xác nhận không tính bom') : 'Xác nhận có tính bom hay không'}</summary>
+        <form className="stacked-form" key={`${shipment.bom?.customer_id}:${shipment.bom?.counted}`} onSubmit={(event) => {
+          event.preventDefault()
+          const values = new FormData(event.currentTarget)
+          void update('bom', { customer_id: Number(values.get('customer')), counted: values.get('counted') === 'yes', notes: values.get('notes') })
+        }}>
+          <label>Khách hàng<select name="customer" defaultValue={shipment.bom?.customer_id ?? shipment.buyers[0]?.id} required disabled={pending}>
+            {shipment.buyers.map((buyer) => <option value={buyer.id} key={buyer.id}>{buyer.name || buyer.instagram || `Khách #${buyer.id}`}</option>)}
+          </select></label>
+          <label>Kết quả<select name="counted" defaultValue={shipment.bom?.counted ? 'yes' : 'no'} disabled={pending}>
+            <option value="no">Không tính bom</option>
+            <option value="yes" disabled={shipment.failure_source === 'carrier'}>Tính vào số lần bom</option>
+          </select></label>
+          <label>Ghi chú<textarea name="notes" defaultValue={shipment.bom?.notes} rows={2} maxLength={4000} disabled={pending} /></label>
+          <button type="submit" disabled={pending}>Lưu quyết định</button>
+        </form>
+      </details>}
     </div>
   )
 }
@@ -175,7 +195,8 @@ export default function ShippingPanel() {
     setMessage('')
     setPending(true)
     try {
-      setDetail(await read<Shipment>(`/api/shipments/${id}${action ? `/${action}` : ''}`, action ? post(payload) : undefined))
+      setDetail(await read<Shipment>(`/api/shipments/${id}${action ? `/${action}` : ''}`,
+        action ? { ...post(payload), method: action === 'bom' ? 'PUT' : 'POST' } : undefined))
       if (action) setReload((value) => value + 1)
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Không thể cập nhật lần giao.')

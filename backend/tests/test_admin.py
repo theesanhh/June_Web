@@ -580,3 +580,36 @@ def test_recipient_image_reports_missing_engine_and_reviews_ocr_output(client: T
     assert response.json()['recipient_name'] == 'Hạnh'
     assert response.json()['recipient_phone'] == '+84912345678'
     assert client.get('/api/customers').json()['items'] == []
+
+
+def test_bom_requires_manual_decision_and_ignores_carrier_failure(client: TestClient):
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    customer = client.post('/api/customers', json={'name': 'Khách thử bom'}).json()
+    product = client.post('/api/products', json={'sku': 'BOM-01', 'name': 'Áo', 'sale_price': 170_000}).json()
+    draft = client.put('/api/orders/draft', json={'customer_id': customer['id'], 'items': [
+        {'product_id': product['id'], 'quantity': 2, 'unit_price': 170_000},
+    ]}).json()
+    item = draft['items'][0]['id']
+    assert client.post(f"/api/orders/{draft['id']}/confirm", json={'version': draft['version'], 'received_deposit': 0}).status_code == 200
+    with client.app.state.engine.begin() as conn:
+        for shipment_id in (1, 2):
+            conn.execute(text('''
+                INSERT INTO shipments (id, request_id, request_payload, status, recipient_name, recipient_phone, address,
+                                       service_pending, amounts, created_at)
+                VALUES (:id, :key, '{}', 'dispatched', 'Người nhận', '0912345678', 'Địa chỉ thử', 0, '{}', 1)
+            '''), {'id': shipment_id, 'key': str(uuid4())})
+            conn.execute(text('INSERT INTO shipment_items VALUES (:shipment, :item, 1, 0)'), {'shipment': shipment_id, 'item': item})
+    customer_path = f"/api/customers/{customer['id']}"
+    decision = {'customer_id': customer['id'], 'counted': True}
+    assert client.post('/api/shipments/1/failed', json={'source': 'carrier'}).status_code == 200
+    assert client.get(customer_path).json()['bom_count'] == 0
+    assert client.put('/api/shipments/1/bom', json=decision).status_code == 422
+    assert client.post('/api/shipments/2/failed', json={'source': 'customer'}).status_code == 200
+    assert client.get(customer_path).json()['bom_count'] == 0
+    assert client.put('/api/shipments/2/bom', json=decision).json()['bom']['counted'] is True
+    assert client.get(customer_path).json()['bom_count'] == 1
+    assert client.put('/api/shipments/2/bom', json={**decision, 'counted': False}).status_code == 200
+    assert client.get(customer_path).json()['bom_count'] == 0
+    assert client.delete(SESSION).status_code == 204
+    assert client.put('/api/shipments/2/bom', json=decision).status_code == 401

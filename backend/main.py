@@ -14,6 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from backend.auth import router as admin_router
 from backend.automatic_backup import run_daily_backup
 from backend.backup_routes import router as backup_router
+from backend.bom import router as bom_router
 from backend.cancellations import router as cancellations_router
 from backend.catalog import router as catalog_router
 from backend.customers import router as customers_router
@@ -92,6 +93,7 @@ def create_app(db_path: Path | None = None, dist_dir: Path | None = None) -> Fas
     app.include_router(receiving_router)
     app.include_router(shipping_router)
     app.include_router(transport_router)
+    app.include_router(bom_router)
     app.include_router(finance_router)
     app.include_router(inventory_router)
     app.include_router(cancellations_router)

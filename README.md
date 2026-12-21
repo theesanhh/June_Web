@@ -75,6 +75,8 @@ Mục **Soạn hàng** chọn số lượng từ hàng tốt đã kiểm, hỗ t
 
 Admin có thể nhập hãng và mã vận đơn, bàn giao kiện đã đóng gói và cập nhật kết quả giao hoặc hoàn. Đơn chuyển sang hoàn thành khi khách nhận đủ hàng. Mẫu Excel của hãng sẽ cần đối chiếu với tệp thực tế khi chọn được đơn vị vận chuyển.
 
+Số lần bom trong hồ sơ khách chỉ thay đổi khi Admin xác nhận trên lần giao thất bại hoặc đã hoàn. Trường hợp ghi nhận lỗi do hãng không tăng số lần bom. Admin có thể sửa quyết định và xem lịch sử trong hồ sơ khách.
+
 Mục **Tài chính** ghi doanh thu tiền hàng khi giao thành công và ghi dòng tiền COD vào ngày hãng thực trả. Admin có thể đối soát nhiều vận đơn cùng hãng và xác nhận chênh lệch. Báo cáo mặc định lấy bảy ngày theo giờ Việt Nam. Phí ship và dịch vụ ngoài đang được hiển thị trong lần giao riêng với doanh thu hàng hóa.
 
 Mục **Kho có sẵn** nhập hàng đã thực nhận và kiểm tra, ghi nguồn, tình trạng và giá bán lại do Admin quyết định. Hàng hỏng có tồn vật lý riêng. Hàng hoàn cần mã lần giao đã hoàn về. Admin có thể giữ hàng có thể bán cho dòng đơn sản phẩm lẻ, làm giảm nhu cầu đặt và tăng số lượng soạn được.

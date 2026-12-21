@@ -166,8 +166,13 @@ def get_customer(customer_id: int, engine: AdminDatabase):
             SELECT id, name, instagram FROM customers WHERE buyer_phone = :phone AND id != :id
               AND id NOT IN (SELECT linked_id FROM customer_links) ORDER BY id
         '''), {'phone': customer['buyer_phone'] if primary_id is None else None, 'id': customer_id}).mappings().all()
+        bom_count = conn.execute(text('''
+            SELECT COUNT(*) FROM customer_bom_records WHERE counted = 1 AND (
+                customer_id = :id OR customer_id IN (SELECT linked_id FROM customer_links WHERE primary_id = :id)
+            )
+        '''), {'id': customer_id}).scalar_one()
     return {**customer, 'addresses': addresses, 'phone_matches': matches,
-            'primary_customer_id': primary_id, 'linked_profiles': linked,
+            'primary_customer_id': primary_id, 'linked_profiles': linked, 'bom_count': bom_count,
             'history': [dict(row) | {'snapshot': json.loads(row['snapshot'])} for row in history]}
 
 
