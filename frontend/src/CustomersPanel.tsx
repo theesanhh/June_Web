@@ -88,13 +88,15 @@ function AddressForm({ customerId, address, onSaved, onCancel }: {
   const [extracting, setExtracting] = useState(false)
   const [notice, setNotice] = useState('')
 
-  async function extract() {
+  async function extract(photo?: File) {
     setExtracting(true)
     setError('')
     setNotice('')
     try {
       const found = await customersRequest<{ recipient_name: string; recipient_phone: string | null;
-        phone_candidates: string[]; address: string }>('/recipient-text', saveOptions('POST', { text: source }))
+        phone_candidates: string[]; address: string; text?: string }>(photo ? '/recipient-image' : '/recipient-text',
+          photo ? { method: 'POST', body: photo, signal: AbortSignal.timeout(35000) } : saveOptions('POST', { text: source }))
+      if (found.text) setSource(found.text)
       setRecipient((values) => ({ name: found.recipient_name || values.name,
         phone: found.recipient_phone ?? values.phone, address: found.address || values.address }))
       setSuggestions(found.phone_candidates.length > 1 ? found.phone_candidates : [])
@@ -130,6 +132,12 @@ function AddressForm({ customerId, address, onSaved, onCancel }: {
         <label>Nội dung đã sao chép<textarea value={source} onChange={(event) => setSource(event.target.value)}
           maxLength={4000} rows={4} placeholder={'Người nhận: …\nSĐT: …\nĐịa chỉ: …'} disabled={extracting} /></label>
         <button type="button" disabled={!source.trim() || extracting || pending} onClick={() => void extract()}>Tách thông tin</button>
+        <label>Ảnh chụp thông tin người nhận<input type="file" accept="image/png,image/jpeg,image/webp" disabled={extracting || pending}
+          onChange={(event) => {
+            const photo = event.target.files?.[0]
+            if (photo) void extract(photo)
+            event.target.value = ''
+          }} /></label>
       </details>
       {notice && <p role="status">{notice}</p>}
       <label>Người nhận<input name="recipient_name" value={recipient.name} maxLength={200}

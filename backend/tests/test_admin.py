@@ -1,4 +1,5 @@
 import sqlite3
+import subprocess
 import time
 from contextlib import closing
 from io import BytesIO
@@ -17,6 +18,7 @@ from backend.auth import COOKIE_NAME, session_digest, set_admin_password
 from backend.backup import restore_backup
 from backend.database import ROOT, open_database
 from backend.main import create_app
+from backend import recipient_ocr
 
 PASSWORD = 'test-password-only'
 BASE_URL = 'http://127.0.0.1:8000'
@@ -553,3 +555,28 @@ def test_excel_import_preview_is_read_only_and_limits_formula_content(client: Te
     assert result.json()['sheet_count'] == 2
     assert result.json()['sheets'][0]['preview'][1] == ['test.preview', None, '[Công thức]']
     assert client.get('/api/orders').json()['items'] == []
+
+
+def test_recipient_image_reports_missing_engine_and_reviews_ocr_output(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    endpoint = '/api/customers/recipient-image'
+    assert client.post(endpoint, content=b'').status_code == 401
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    monkeypatch.setattr(recipient_ocr, 'find_tesseract', lambda: None)
+    assert client.post(endpoint, content=b'').status_code == 503
+    monkeypatch.setattr(recipient_ocr, 'find_tesseract', lambda: 'tesseract-test')
+
+    def simulated_ocr(command, *, input, **options):
+        assert command[:3] == ['tesseract-test', 'stdin', 'stdout']
+        assert '-l' in command and 'vie+eng' in command and options['timeout'] == 30
+        assert input.startswith(b'\x89PNG\r\n\x1a\n')
+        return subprocess.CompletedProcess(command, 0, 'Người nhận: Hạnh\nSĐT: 0912345678\nĐịa chỉ: 12 Nguyễn Trãi'.encode())
+
+    monkeypatch.setattr(recipient_ocr.subprocess, 'run', simulated_ocr)
+    with BytesIO() as image:
+        Image.new('RGB', (200, 100), 'white').save(image, 'PNG')
+        response = client.post(endpoint, content=image.getvalue())
+    assert response.status_code == 200
+    assert response.json()['recipient_name'] == 'Hạnh'
+    assert response.json()['recipient_phone'] == '+84912345678'
+    assert client.get('/api/customers').json()['items'] == []
