@@ -370,3 +370,17 @@ def test_shipping_quote_split_discount_and_ready_quantity(client: TestClient):
     assert client.post(f'{second_path}/dispatch', json={**handover, 'tracking_code': 'TRACK-02'}).status_code == 200
     assert client.post(f'{second_path}/delivered').json()['status'] == 'delivered'
     assert client.get(f'/api/orders/{order_id}').json()['status'] == 'completed'
+
+    before = client.get('/api/finance/summary').json()
+    assert before['merchandise_revenue'] == 330_000
+    assert before['cash_in'] == 150_000 and before['pending_cod'] == 348_000
+    assert [item['id'] for item in client.get('/api/finance/cod/outstanding').json()] == [second['id']]
+    settle = '/api/finance/cod/settlements'
+    payout = {'shipment_ids': [second['id']], 'received': 340_000, 'received_on': before['end'], 'request_id': str(uuid4())}
+    assert client.post(settle, json=payout).status_code == 422
+    result = client.post(settle, json={**payout, 'confirm_difference': True})
+    assert result.status_code == 201 and result.json()['difference'] == -8_000
+    assert client.post(settle, json={**payout, 'confirm_difference': True}).json()['id'] == result.json()['id']
+    assert client.post(settle, json={**payout, 'request_id': str(uuid4()), 'confirm_difference': True}).status_code == 409
+    after = client.get('/api/finance/summary').json()
+    assert after['merchandise_revenue'] == 330_000 and after['cash_in'] == 490_000 and after['pending_cod'] == 0

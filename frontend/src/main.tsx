@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import AdminPanel from './AdminPanel'
 import CatalogPanel from './CatalogPanel'
 import CustomersPanel from './CustomersPanel'
+import FinancePanel from './FinancePanel'
 import OrdersPanel from './OrdersPanel'
 import ProcurementPanel from './ProcurementPanel'
 import SettingsPanel from './SettingsPanel'
@@ -28,7 +29,7 @@ function readShopName(data: unknown): string {
 function App() {
   const [connection, setConnection] = useState<Connection>({ state: 'checking' })
   const [attempt, setAttempt] = useState(0)
-  const [section, setSection] = useState<'orders' | 'customers' | 'catalog' | 'procurement' | 'shipping' | 'settings'>('orders')
+  const [section, setSection] = useState<'orders' | 'customers' | 'catalog' | 'procurement' | 'shipping' | 'finance' | 'settings'>('orders')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -85,6 +86,7 @@ function App() {
             <button type="button" aria-pressed={section === 'catalog'} onClick={() => setSection('catalog')}>Sản phẩm</button>
             <button type="button" aria-pressed={section === 'procurement'} onClick={() => setSection('procurement')}>Hàng cần đặt</button>
             <button type="button" aria-pressed={section === 'shipping'} onClick={() => setSection('shipping')}>Soạn hàng</button>
+            <button type="button" aria-pressed={section === 'finance'} onClick={() => setSection('finance')}>Tài chính</button>
             <button type="button" aria-pressed={section === 'settings'} onClick={() => setSection('settings')}>Cài đặt</button>
           </nav>
           {section === 'orders' && <OrdersPanel />}
@@ -92,6 +94,7 @@ function App() {
           {section === 'catalog' && <CatalogPanel />}
           {section === 'procurement' && <ProcurementPanel />}
           {section === 'shipping' && <ShippingPanel />}
+          {section === 'finance' && <FinancePanel />}
           {section === 'settings' && <SettingsPanel onSaved={() => setAttempt((value) => value + 1)} />}
         </AdminPanel>
         <section className="panel" aria-labelledby="system-title">
