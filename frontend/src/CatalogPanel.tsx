@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import VariantsPanel from './VariantsPanel'
+import { productsRequest, vnd } from './catalogClient'
 
 type Product = {
   id: number; sku: string; name: string; category: string; sale_price: number; purchase_estimate: number | null;
@@ -9,18 +11,6 @@ type Product = {
 type Price = { id: number; sale_price: number; created_at: number }
 type ProductPage = { items: Product[]; has_more: boolean }
 type ProductDetail = Product & { price_history: Price[] }
-
-const vnd = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' })
-
-async function productsRequest<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/products${path}`, { cache: 'no-store', ...options })
-  if (response.status === 401) throw new Error('Phiên đã hết hạn. Hãy đăng nhập lại.')
-  const data = await response.json()
-  if (!response.ok) {
-    throw new Error((typeof data.detail === 'string' ? data.detail : data.detail?.[0]?.msg) || 'Không thể xử lý yêu cầu sản phẩm.')
-  }
-  return data
-}
 
 function ProductForm({ product, onSaved, onCancel }: {
   product?: Product; onSaved: (id: number) => void; onCancel: () => void
@@ -178,6 +168,7 @@ export default function CatalogPanel() {
           {detail.source_url && <p><a href={detail.source_url} target="_blank" rel="noreferrer">Mở link nguồn hàng</a></p>}
           {detail.notes && <p className="preserve-lines">{detail.notes}</p>}
           <button type="button" onClick={() => setEditing(true)}>Sửa sản phẩm</button>
+          <VariantsPanel key={detail.id} productId={detail.id} />
           <details className="workspace-detail">
             <summary>Lịch sử giá bán</summary>
             <ul>{detail.price_history.map((entry) => (

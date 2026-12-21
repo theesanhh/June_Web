@@ -195,3 +195,21 @@ def test_catalog_price_history_profit_and_inactive_filter(client: TestClient):
     assert [record['sale_price'] for record in client.get(path).json()['price_history']] == [160_000, 150_000]
     assert client.get(endpoint, params={'state': 'active'}).json()['items'] == []
     assert client.get(endpoint, params={'state': 'inactive'}).json()['items'][0]['id'] == product['id']
+
+
+def test_variant_inherits_or_overrides_product_price(client: TestClient):
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    product = client.post('/api/products', json={'sku': 'dam-01', 'name': 'Đầm', 'sale_price': 500_000}).json()
+    base = f"/api/products/{product['id']}"
+    variants = f'{base}/variants'
+    response = client.post(variants, json={'color': 'Tím', 'size': 'M'})
+    assert response.status_code == 201
+    variant = response.json()
+    assert variant['sale_price'] is None and variant['effective_price'] == 500_000
+    assert client.post(variants, json={'color': 'TÍM', 'size': 'm'}).status_code == 409
+    assert client.put(base, json={**product, 'sale_price': 550_000}).status_code == 200
+    assert client.get(variants).json()[0]['effective_price'] == 550_000
+    path = f"{variants}/{variant['id']}"
+    assert client.put(path, json={**variant, 'sale_price': 600_000}).json()['effective_price'] == 600_000
+    assert client.put(path, json=variant).status_code == 409

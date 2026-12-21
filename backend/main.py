@@ -15,6 +15,7 @@ from backend.catalog import router as catalog_router
 from backend.customers import router as customers_router
 from backend.database import ROOT, database_path, open_database
 from backend.settings import router as settings_router
+from backend.variants import router as variants_router
 
 logger = logging.getLogger('uvicorn.error')
 
@@ -60,6 +61,7 @@ def create_app(db_path: Path | None = None, dist_dir: Path | None = None) -> Fas
     app.include_router(backup_router)
     app.include_router(customers_router)
     app.include_router(catalog_router)
+    app.include_router(variants_router)
     if (dist / 'index.html').is_file():
         app.mount('/', StaticFiles(directory=dist, html=True), name='frontend')
 
