@@ -46,6 +46,13 @@ th, td { padding: .65rem; border-bottom: 1px solid var(--border); text-align: le
 .preserve-lines { white-space: pre-wrap; overflow-wrap: anywhere; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: .75rem; }
 .inline-form select { padding: .65rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--surface); color: inherit; font: inherit; }
+.stacked-form .check-label { display: flex; align-items: center; }
+.stacked-form .check-label input { width: auto; }
+@media print {
+  body:has(.picking-slip) * { visibility: hidden; }
+  body .picking-slip, body .picking-slip * { visibility: visible; color: black; }
+  body .picking-slip { position: absolute; inset: 0; }
+}
 .status { display: flex; align-items: center; gap: .6rem; font-weight: 650; }
 .dot { width: .65rem; height: .65rem; flex: none; border-radius: 50%; background: var(--muted); }
 [data-state='ready'] .dot { background: light-dark(#208157, #66d8a2); }

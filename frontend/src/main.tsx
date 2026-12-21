@@ -6,6 +6,7 @@ import CustomersPanel from './CustomersPanel'
 import OrdersPanel from './OrdersPanel'
 import ProcurementPanel from './ProcurementPanel'
 import SettingsPanel from './SettingsPanel'
+import ShippingPanel from './ShippingPanel'
 import './styles.css'
 
 type Connection =
@@ -27,7 +28,7 @@ function readShopName(data: unknown): string {
 function App() {
   const [connection, setConnection] = useState<Connection>({ state: 'checking' })
   const [attempt, setAttempt] = useState(0)
-  const [section, setSection] = useState<'orders' | 'customers' | 'catalog' | 'procurement' | 'settings'>('orders')
+  const [section, setSection] = useState<'orders' | 'customers' | 'catalog' | 'procurement' | 'shipping' | 'settings'>('orders')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -83,12 +84,14 @@ function App() {
             <button type="button" aria-pressed={section === 'customers'} onClick={() => setSection('customers')}>Khách hàng</button>
             <button type="button" aria-pressed={section === 'catalog'} onClick={() => setSection('catalog')}>Sản phẩm</button>
             <button type="button" aria-pressed={section === 'procurement'} onClick={() => setSection('procurement')}>Hàng cần đặt</button>
+            <button type="button" aria-pressed={section === 'shipping'} onClick={() => setSection('shipping')}>Soạn hàng</button>
             <button type="button" aria-pressed={section === 'settings'} onClick={() => setSection('settings')}>Cài đặt</button>
           </nav>
           {section === 'orders' && <OrdersPanel />}
           {section === 'customers' && <CustomersPanel />}
           {section === 'catalog' && <CatalogPanel />}
           {section === 'procurement' && <ProcurementPanel />}
+          {section === 'shipping' && <ShippingPanel />}
           {section === 'settings' && <SettingsPanel onSaved={() => setAttempt((value) => value + 1)} />}
         </AdminPanel>
         <section className="panel" aria-labelledby="system-title">

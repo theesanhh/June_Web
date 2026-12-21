@@ -312,3 +312,43 @@ def test_purchase_only_counts_confirmed_demand_and_is_retry_safe(client: TestCli
     inspected = client.get(receipts).json()
     assert inspected['targets'][0]['good'] == 1 and inspected['targets'][0]['damaged'] == 1
     assert len(inspected['history']) == 2
+
+
+def test_shipping_quote_split_discount_and_ready_quantity(client: TestClient):
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    customer = client.post('/api/customers', json={'name': 'Khách thử giao'}).json()
+    product = client.post('/api/products', json={'sku': 'GIAO-01', 'name': 'Áo', 'sale_price': 170_000}).json()
+    item_input = {'product_id': product['id'], 'quantity': 3, 'unit_price': 170_000}
+    draft = client.put('/api/orders/draft', json={'customer_id': customer['id'], 'items': [item_input], 'order_discount': 180_000}).json()
+    order_id = draft['id']
+    assert client.post(f'/api/orders/{order_id}/confirm', json={'version': draft['version'], 'received_deposit': 150_000}).status_code == 200
+    item = draft['items'][0]['id']
+    assert client.get('/api/shipments/ready').json() == []
+    batch = client.post('/api/procurement/batches', json={'request_id': str(uuid4()), 'allocations': [
+        {'order_item_id': item, 'component_position': -1, 'quantity': 3},
+    ]}).json()
+    assert client.post(f"/api/procurement/batches/{batch['id']}/receipts", json={'request_id': str(uuid4()), 'lines': [
+        {'order_item_id': item, 'purchase_position': -1, 'received_position': -1, 'good': 3},
+    ]}).status_code == 201
+
+    path = '/api/shipments'
+    grouped = {'items': [{'order_item_id': item, 'quantity': 3}]}
+    quote = client.post(f'{path}/quote', json=grouped).json()
+    assert quote['freeship_eligible'] and quote['cod'] == 330_000
+    partial = {'items': [{'order_item_id': item, 'quantity': 1}], 'deposit_applied': 30_000}
+    assert client.post(f'{path}/quote', json=partial).status_code == 422
+    partial['customer_requested_split'] = True
+    quote = client.post(f'{path}/quote', json=partial).json()
+    assert quote['shipping_fee'] == 18_000 and quote['cod'] == 0 and quote['excess_deposit'] == 12_000
+    preparation = partial | {'request_id': str(uuid4()), 'expected_cod': 0, 'recipient_name': 'Người nhận',
+                             'recipient_phone': '0912345678', 'address': 'Địa chỉ thử', 'service_pending': True}
+    saved = client.post(path, json=preparation)
+    assert saved.status_code == 201
+    shipment_id = saved.json()['id']
+    assert client.post(path, json=preparation).json()['id'] == shipment_id
+    assert client.post(f'{path}/quote', json=grouped).status_code == 409
+    quote = client.post(f'{path}/quote', json={'items': [{'order_item_id': item, 'quantity': 2}]}).json()
+    assert quote['order_discount'] == 10_000 and quote['deposit_previously_applied']
+    assert quote['shipping_fee'] == 18_000 and not quote['freeship_eligible']
+    assert client.post(f'{path}/{shipment_id}/pack').json()['status'] == 'packed'
