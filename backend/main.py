@@ -15,6 +15,7 @@ from backend.catalog import router as catalog_router
 from backend.customers import router as customers_router
 from backend.database import ROOT, database_path, open_database
 from backend.finance import router as finance_router
+from backend.inventory import router as inventory_router
 from backend.orders import router as orders_router
 from backend.procurement import router as procurement_router
 from backend.product_sets import router as product_sets_router
@@ -76,6 +77,7 @@ def create_app(db_path: Path | None = None, dist_dir: Path | None = None) -> Fas
     app.include_router(shipping_router)
     app.include_router(transport_router)
     app.include_router(finance_router)
+    app.include_router(inventory_router)
     if (dist / 'index.html').is_file():
         app.mount('/', StaticFiles(directory=dist, html=True), name='frontend')
 

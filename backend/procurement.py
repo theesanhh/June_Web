@@ -9,6 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
 from backend.auth import AdminDatabase
+from backend.inventory import reserved_stock
 from backend.orders import Reference
 
 router = APIRouter(prefix='/api/procurement', tags=['procurement'])
@@ -58,11 +59,13 @@ def order_demands(conn: Connection) -> list[dict]:
         FROM purchase_allocations GROUP BY order_item_id, component_position
     ''')).mappings().all()
     totals = {(item['order_item_id'], item['component_position']): item['placed'] for item in purchased}
+    stock = reserved_stock(conn)
     demands = []
     for item in items:
         for line in demand_lines(item):
             placed = totals.get((line['order_item_id'], line['component_position']), 0)
-            demands.append(line | {'placed': placed, 'remaining': line['required'] - placed})
+            in_stock = stock.get(item['id'], 0) if line['component_position'] == -1 else 0
+            demands.append(line | {'placed': placed, 'stock': in_stock, 'remaining': line['required'] - placed - in_stock})
     return demands
 
 
@@ -90,8 +93,8 @@ def list_demand(engine: AdminDatabase):
         for line in order_demands(conn):
             key = (line['product_id'], line['variant_id'], line['kind'])
             group = groups.setdefault(key, {field: line[field] for field in ('product_id', 'variant_id', 'sku', 'name', 'attributes', 'kind')}
-                                      | {'required': 0, 'placed': 0, 'remaining': 0, 'lines': []})
-            for field in ('required', 'placed', 'remaining'):
+                                      | {'required': 0, 'placed': 0, 'stock': 0, 'remaining': 0, 'lines': []})
+            for field in ('required', 'placed', 'stock', 'remaining'):
                 group[field] += line[field]
             if line['remaining']:
                 group['lines'].append(line)

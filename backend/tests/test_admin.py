@@ -384,3 +384,32 @@ def test_shipping_quote_split_discount_and_ready_quantity(client: TestClient):
     assert client.post(settle, json={**payout, 'request_id': str(uuid4()), 'confirm_difference': True}).status_code == 409
     after = client.get('/api/finance/summary').json()
     assert after['merchandise_revenue'] == 330_000 and after['cash_in'] == 490_000 and after['pending_cod'] == 0
+
+
+def test_inspected_stock_reduces_procurement_and_prevents_overallocation(client: TestClient):
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    customer = client.post('/api/customers', json={'name': 'Khách lấy hàng kho'}).json()
+    product = client.post('/api/products', json={'sku': 'KHO-01', 'name': 'Khăn', 'sale_price': 100_000}).json()
+    draft = client.put('/api/orders/draft', json={'customer_id': customer['id'], 'items': [
+        {'product_id': product['id'], 'quantity': 2, 'unit_price': 100_000},
+    ]}).json()
+    assert client.post(f"/api/orders/{draft['id']}/confirm", json={'version': draft['version'], 'received_deposit': 0}).status_code == 200
+    payload = {'request_id': str(uuid4()), 'product_id': product['id'], 'quantity': 1,
+               'source': 'surplus', 'condition': 'normal', 'resale_price': 90_000, 'inspected': True}
+    assert client.post('/api/inventory', json={**payload, 'inspected': False}).status_code == 422
+    response = client.post('/api/inventory', json=payload)
+    assert response.status_code == 201 and response.json()['available'] == 1
+    lot_id = response.json()['id']
+    assert client.post('/api/inventory', json=payload).json()['id'] == lot_id
+    assert client.post('/api/inventory', json={**payload, 'request_id': str(uuid4()), 'condition': 'damaged',
+                                               'resale_price': None}).json()['available'] == 0
+    path = f'/api/inventory/{lot_id}'
+    line_id = client.get(f'{path}/candidates').json()[0]['id']
+    reserve = {'request_id': str(uuid4()), 'order_item_id': line_id, 'quantity': 1}
+    assert client.post(f'{path}/reserve', json=reserve).json()['available'] == 0
+    assert client.post(f'{path}/reserve', json=reserve).status_code == 200
+    assert client.post(f'{path}/reserve', json={**reserve, 'request_id': str(uuid4())}).status_code == 409
+    demand = client.get('/api/procurement/demand').json()[0]
+    assert demand['stock'] == demand['remaining'] == 1
+    assert client.get('/api/shipments/ready').json()[0]['ready'] == 1

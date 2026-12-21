@@ -1,0 +1,154 @@
+import json
+import time
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field, StringConstraints, model_validator
+from sqlalchemy import text
+from sqlalchemy.engine import Connection
+
+from backend.auth import AdminDatabase
+from backend.catalog import Amount, find_product
+from backend.orders import Reference
+from backend.variants import find_variant
+
+router = APIRouter(prefix='/api/inventory', tags=['inventory'])
+StockQuantity = Annotated[int, Field(strict=True, gt=0, le=99999)]
+
+
+class LotInput(BaseModel):
+    request_id: UUID
+    product_id: Reference
+    variant_id: Reference | None = None
+    returned_shipment_id: Reference | None = None
+    source: Literal['surplus', 'cancelled', 'returned', 'other']
+    condition: Literal['normal', 'sale', 'damaged']
+    quantity: StockQuantity
+    resale_price: Amount | None = None
+    notes: Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)] = ''
+    inspected: Literal[True]
+
+    @model_validator(mode='after')
+    def valid_source_and_price(self):
+        if (self.source == 'returned') != (self.returned_shipment_id is not None):
+            raise ValueError('Hàng hoàn phải kèm mã lần giao đã hoàn về.')
+        if self.condition == 'damaged' and self.resale_price is not None:
+            raise ValueError('Hàng hỏng không có giá bán lại.')
+        if self.condition != 'damaged' and self.resale_price is None:
+            raise ValueError('Nhập giá bán lại cho hàng có thể bán.')
+        return self
+
+
+class ReserveInput(BaseModel):
+    request_id: UUID
+    order_item_id: Reference
+    quantity: StockQuantity
+
+
+def reserved_stock(conn: Connection) -> dict[int, int]:
+    return dict(conn.execute(text('SELECT order_item_id, SUM(quantity) FROM stock_allocations GROUP BY order_item_id')).tuples().all())
+
+
+def lot_detail(conn: Connection, lot_id: int) -> dict:
+    row = conn.execute(text('''
+        SELECT l.id, l.product_id, l.variant_id, l.source, l.condition, l.quantity, l.resale_price, l.notes, l.received_at,
+               l.returned_shipment_id, p.sku, p.name, v.color, v.size, v.style,
+               l.quantity - COALESCE((SELECT SUM(a.quantity) FROM stock_allocations a WHERE a.lot_id = l.id), 0) AS remaining
+        FROM stock_lots l JOIN products p ON p.id = l.product_id LEFT JOIN product_variants v ON v.id = l.variant_id
+        WHERE l.id = :id
+    '''), {'id': lot_id}).mappings().one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail='Không tìm thấy lô hàng trong kho.')
+    return dict(row) | {'available': row['remaining'] if row['condition'] != 'damaged' else 0}
+
+
+@router.get('')
+def list_lots(engine: AdminDatabase, offset: Annotated[int, Query(ge=0)] = 0):
+    with engine.connect() as conn:
+        ids = conn.execute(text('SELECT id FROM stock_lots ORDER BY id DESC LIMIT 51 OFFSET :offset'), {'offset': offset}).scalars().all()
+        return {'items': [lot_detail(conn, lot_id) for lot_id in ids[:50]], 'has_more': len(ids) > 50}
+
+
+@router.post('', status_code=201)
+def receive_stock(payload: LotInput, engine: AdminDatabase):
+    values = payload.model_dump(exclude={'request_id', 'inspected'})
+    fingerprint = json.dumps(values, ensure_ascii=False)
+    request_id = str(payload.request_id)
+    with engine.begin() as conn:
+        conn.exec_driver_sql('BEGIN IMMEDIATE')
+        previous = conn.execute(text('SELECT id, request_payload FROM stock_lots WHERE request_id = :key'),
+                                {'key': request_id}).mappings().one_or_none()
+        if previous:
+            if previous['request_payload'] != fingerprint:
+                raise HTTPException(status_code=409, detail='Mã yêu cầu đã dùng cho lô hàng khác.')
+            return lot_detail(conn, previous['id'])
+        product = find_product(conn, payload.product_id)
+        if payload.variant_id is not None:
+            find_variant(conn, payload.product_id, payload.variant_id, product['sale_price'])
+        if payload.returned_shipment_id is not None:
+            returned = conn.execute(text('''
+                SELECT COALESCE(SUM(s.quantity), 0) FROM shipment_items s JOIN shipments h ON h.id = s.shipment_id
+                JOIN order_items i ON i.id = s.order_item_id WHERE h.id = :returned_shipment_id AND h.status = 'returned'
+                    AND i.product_id = :product_id AND i.variant_id IS :variant_id
+            '''), values).scalar_one()
+            checked = conn.execute(text('''
+                SELECT COALESCE(SUM(quantity), 0) FROM stock_lots WHERE returned_shipment_id = :returned_shipment_id
+                    AND product_id = :product_id AND variant_id IS :variant_id
+            '''), values).scalar_one()
+            if returned - checked < payload.quantity:
+                raise HTTPException(status_code=409, detail='Số lượng nhập vượt hàng đã hoàn về và chưa kiểm của lần giao này.')
+        result = conn.execute(text('''
+            INSERT INTO stock_lots (product_id, variant_id, returned_shipment_id, source, condition, quantity,
+                                    resale_price, notes, received_at, request_id, request_payload)
+            VALUES (:product_id, :variant_id, :returned_shipment_id, :source, :condition, :quantity,
+                    :resale_price, :notes, :time, :key, :payload)
+        '''), values | {'time': int(time.time()), 'key': request_id, 'payload': fingerprint})
+        return lot_detail(conn, result.lastrowid)
+
+
+@router.get('/{lot_id}/candidates')
+def reserve_candidates(lot_id: int, engine: AdminDatabase):
+    with engine.connect() as conn:
+        lot = lot_detail(conn, lot_id)
+        if not lot['available']:
+            return []
+        rows = conn.execute(text('''
+            SELECT i.id, i.order_id, c.name, c.instagram, i.quantity - COALESCE((
+                SELECT SUM(a.quantity) FROM purchase_allocations a WHERE a.order_item_id = i.id
+            ), 0) - COALESCE((SELECT SUM(a.quantity) FROM stock_allocations a WHERE a.order_item_id = i.id), 0) AS remaining
+            FROM order_items i JOIN orders o ON o.id = i.order_id JOIN customers c ON c.id = o.customer_id
+            WHERE o.status = 'confirmed' AND i.product_id = :product_id AND i.variant_id IS :variant_id
+                AND json_extract(i.product_snapshot, '$.set') IS NULL
+            ORDER BY o.confirmed_at, i.id
+        '''), lot).mappings().all()
+    return [row for row in rows if row['remaining'] > 0]
+
+
+@router.post('/{lot_id}/reserve')
+def reserve_stock(lot_id: int, payload: ReserveInput, engine: AdminDatabase):
+    with engine.begin() as conn:
+        conn.exec_driver_sql('BEGIN IMMEDIATE')
+        lot = lot_detail(conn, lot_id)
+        key = str(payload.request_id)
+        previous = conn.execute(text('SELECT lot_id, order_item_id, quantity FROM stock_allocations WHERE request_id = :key'),
+                                {'key': key}).one_or_none()
+        if previous:
+            if tuple(previous) != (lot_id, payload.order_item_id, payload.quantity):
+                raise HTTPException(status_code=409, detail='Mã yêu cầu đã dùng để giữ một lượng hàng khác.')
+            return lot
+        if payload.quantity > lot['available']:
+            raise HTTPException(status_code=409, detail='Số lượng giữ vượt hàng có thể bán trong lô.')
+        line = conn.execute(text('''
+            SELECT i.id, i.quantity - COALESCE((SELECT SUM(a.quantity) FROM purchase_allocations a WHERE a.order_item_id = i.id), 0)
+                - COALESCE((SELECT SUM(a.quantity) FROM stock_allocations a WHERE a.order_item_id = i.id), 0) AS remaining
+            FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.status = 'confirmed' AND i.id = :item
+                AND i.product_id = :product_id AND i.variant_id IS :variant_id AND json_extract(i.product_snapshot, '$.set') IS NULL
+        '''), lot | {'item': payload.order_item_id}).mappings().one_or_none()
+        if line is None or line['remaining'] < payload.quantity:
+            raise HTTPException(status_code=409, detail='Dòng đơn không khớp sản phẩm hoặc đã được phân bổ đủ.')
+        conn.execute(text('''
+            INSERT INTO stock_allocations (lot_id, order_item_id, quantity, created_at, request_id)
+            VALUES (:lot, :item, :quantity, :time, :key)
+        '''), {'lot': lot_id, 'item': payload.order_item_id, 'quantity': payload.quantity, 'time': int(time.time()), 'key': key})
+        return lot_detail(conn, lot_id)

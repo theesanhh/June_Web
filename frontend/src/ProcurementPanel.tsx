@@ -5,7 +5,7 @@ import { procurementRequest } from './procurementClient'
 
 type ProductLabel = { sku: string; name: string; attributes: string[]; kind: 'item' | 'set' }
 type DemandLine = ProductLabel & { order_item_id: number; order_id: number; component_position: number; remaining: number }
-type Group = ProductLabel & { product_id: number; variant_id: number | null; required: number; placed: number; remaining: number; lines: DemandLine[] }
+type Group = ProductLabel & { product_id: number; variant_id: number | null; required: number; placed: number; stock: number; remaining: number; lines: DemandLine[] }
 type BatchLine = DemandLine & { quantity: number }
 type Batch = { id: number; supplier_ref: string; notes: string; placed_at: number; quantity: number }
 type BatchDetail = Omit<Batch, 'quantity'> & { allocations: BatchLine[] }
@@ -93,7 +93,7 @@ export default function ProcurementPanel() {
         {groups.map((group) => (
           <div key={`${group.product_id}:${group.variant_id}:${group.kind}`} className="workspace-detail">
             <h3>{label(group)}{group.kind === 'set' && ' · Nguyên set'}</h3>
-            <p>Nhu cầu {group.required} · Đã đặt {group.placed} · Còn cần đặt {group.remaining}</p>
+            <p>Nhu cầu {group.required} · Đã đặt {group.placed} · Giữ từ kho {group.stock} · Còn cần đặt {group.remaining}</p>
             <div className="table-scroll"><table>
               <thead><tr><th>Đơn</th><th>Còn cần đặt</th><th>Số lượng đặt đợt này</th></tr></thead>
               <tbody>{group.lines.map((line) => <tr key={allocationKey(line)}>

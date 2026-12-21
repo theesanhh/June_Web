@@ -61,6 +61,8 @@ Admin có thể nhập hãng và mã vận đơn, bàn giao kiện đã đóng g
 
 Mục **Tài chính** ghi doanh thu tiền hàng khi giao thành công và ghi dòng tiền COD vào ngày hãng thực trả. Admin có thể đối soát nhiều vận đơn cùng hãng và xác nhận chênh lệch. Báo cáo mặc định lấy bảy ngày theo giờ Việt Nam. Phí ship và dịch vụ ngoài đang được hiển thị trong lần giao riêng với doanh thu hàng hóa.
 
+Mục **Kho có sẵn** nhập hàng đã thực nhận và kiểm tra, ghi nguồn, tình trạng và giá bán lại do Admin quyết định. Hàng hỏng có tồn vật lý riêng. Hàng hoàn cần mã lần giao đã hoàn về. Admin có thể giữ hàng có thể bán cho dòng đơn sản phẩm lẻ, làm giảm nhu cầu đặt và tăng số lượng soạn được.
+
 ## Sao lưu và phục hồi SQLite
 
 Sau khi đăng nhập, chọn **Tải bản sao lưu SQLite** trong **Cài đặt cửa hàng**. Có thể tạo bản sao vào thư mục `data/backups` bằng lệnh dưới đây.

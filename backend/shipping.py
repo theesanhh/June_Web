@@ -12,6 +12,7 @@ from sqlalchemy.engine import Connection
 from backend.auth import AdminDatabase
 from backend.catalog import Amount
 from backend.customers import Name, Phone, normalize_phone
+from backend.inventory import reserved_stock
 from backend.orders import Reference
 from backend.settings import MAX_VND
 
@@ -84,11 +85,12 @@ def fulfillment_lines(conn: Connection) -> list[dict]:
     for row in received_rows:
         received[row['order_item_id']][(row['purchase_position'], row['received_position'])] = row['good']
     reserved = dict(conn.execute(text('SELECT order_item_id, SUM(quantity) FROM shipment_items GROUP BY order_item_id')).tuples().all())
+    stock = reserved_stock(conn)
     result = []
     for row in lines:
         snapshot = json.loads(row['product_snapshot'])
         shipped = reserved.get(row['id'], 0)
-        ready = min(row['quantity'], ready_quantity(snapshot, received[row['id']]))
+        ready = min(row['quantity'], ready_quantity(snapshot, received[row['id']]) + stock.get(row['id'], 0))
         result.append(dict(row) | {'product_snapshot': snapshot, 'reserved': shipped, 'ready': max(ready - shipped, 0)})
     return result
 
