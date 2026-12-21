@@ -45,6 +45,8 @@ Khi sửa giao diện, giữ FastAPI chạy và mở PowerShell thứ hai trong 
 
 Mục **Khách hàng** hỗ trợ tạo và tìm hồ sơ, cập nhật Instagram, lưu nhiều địa chỉ giao hàng và xem lịch sử. Khi hai hồ sơ có cùng số điện thoại người mua, Admin có thể xác nhận liên kết để xem chung địa chỉ và lịch sử, rồi tách lại khi cần.
 
+Trong form địa chỉ, có thể dán văn bản chứa người nhận, số điện thoại và địa chỉ để điền gợi ý. Admin xem lại trước khi lưu. Luồng dán văn bản dùng được với nội dung sao chép từ hội thoại và các trường có nhãn.
+
 Mục **Sản phẩm** lưu SKU, danh mục, giá bán, giá nhập và phí về Việt Nam ước tính, link nguồn tùy chọn và lịch sử giá. Từng biến thể có màu, size, kiểu dáng và có thể đặt giá riêng. Sản phẩm và biến thể ngừng bán vẫn có thể tra cứu.
 
 Một sản phẩm có thể cấu hình thành set, với cách đặt nguyên set hoặc đặt từng thành phần. Số món vật lý và số món quy đổi để tính freeship được lưu riêng.

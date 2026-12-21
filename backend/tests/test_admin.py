@@ -490,3 +490,19 @@ def test_product_images_are_normalized_deduplicated_and_private(client: TestClie
         assert restored_client.get(path).content == image.content
     assert client.delete(SESSION).status_code == 204
     assert client.get(path).status_code == 401
+
+
+def test_recipient_text_suggests_fields_without_writing_customer_data(client: TestClient):
+    endpoint = '/api/customers/recipient-text'
+    raw = {'text': 'Người nhận: Mai\nSĐT: 0912 345 678\nĐịa chỉ: 12 Nguyễn Trãi\nPhường Bến Thành, TP. HCM'}
+    assert client.post(endpoint, json=raw).status_code == 401
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    result = client.post(endpoint, json=raw)
+    assert result.status_code == 200
+    assert result.json()['recipient_phone'] == '+84912345678'
+    assert result.json()['recipient_name'] == 'Mai'
+    assert result.json()['address'] == '12 Nguyễn Trãi\nPhường Bến Thành, TP. HCM'
+    assert client.get('/api/customers').json()['items'] == []
+    result = client.post(endpoint, json={'text': 'SĐT: 0912345678 / 0987654321'}).json()
+    assert result['recipient_phone'] is None and len(result['phone_candidates']) == 2

@@ -25,6 +25,7 @@ from backend.product_images import router as product_images_router
 from backend.procurement import router as procurement_router
 from backend.product_sets import router as product_sets_router
 from backend.receiving import router as receiving_router
+from backend.recipient_text import router as recipient_text_router
 from backend.settings import router as settings_router
 from backend.shipping import router as shipping_router
 from backend.transport import router as transport_router
@@ -91,6 +92,7 @@ def create_app(db_path: Path | None = None, dist_dir: Path | None = None) -> Fas
     app.include_router(inventory_router)
     app.include_router(cancellations_router)
     app.include_router(product_images_router)
+    app.include_router(recipient_text_router)
     if (dist / 'index.html').is_file():
         app.mount('/', StaticFiles(directory=dist, html=True), name='frontend')
 

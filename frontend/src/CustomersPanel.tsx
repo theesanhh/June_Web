@@ -81,6 +81,31 @@ function AddressForm({ customerId, address, onSaved, onCancel }: {
 }) {
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
+  const [recipient, setRecipient] = useState({ name: address?.recipient_name ?? '', phone: address?.recipient_phone ?? '',
+    address: address?.address ?? '' })
+  const [source, setSource] = useState('')
+  const [suggestions, setSuggestions] = useState<string[]>([])
+  const [extracting, setExtracting] = useState(false)
+  const [notice, setNotice] = useState('')
+
+  async function extract() {
+    setExtracting(true)
+    setError('')
+    setNotice('')
+    try {
+      const found = await customersRequest<{ recipient_name: string; recipient_phone: string | null;
+        phone_candidates: string[]; address: string }>('/recipient-text', saveOptions('POST', { text: source }))
+      setRecipient((values) => ({ name: found.recipient_name || values.name,
+        phone: found.recipient_phone ?? values.phone, address: found.address || values.address }))
+      setSuggestions(found.phone_candidates.length > 1 ? found.phone_candidates : [])
+      setNotice(found.recipient_name || found.recipient_phone || found.address || found.phone_candidates.length
+        ? 'Hãy kiểm tra thông tin trước khi lưu.' : 'Chưa tách được thông tin. Hãy nhập các trường còn thiếu.')
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Không thể tách thông tin người nhận.')
+    } finally {
+      setExtracting(false)
+    }
+  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     const values = formValues(event)
@@ -100,12 +125,27 @@ function AddressForm({ customerId, address, onSaved, onCancel }: {
 
   return (
     <form className="stacked-form" onSubmit={save}>
-      <label>Người nhận<input name="recipient_name" defaultValue={address?.recipient_name} maxLength={200} /></label>
-      <label>Điện thoại người nhận<input name="recipient_phone" type="tel" defaultValue={address?.recipient_phone ?? ''} maxLength={32} /></label>
-      <label>Địa chỉ<textarea name="address" defaultValue={address?.address} maxLength={1000} required rows={3} /></label>
+      <details className="workspace-detail">
+        <summary>Dán thông tin người nhận</summary>
+        <label>Nội dung đã sao chép<textarea value={source} onChange={(event) => setSource(event.target.value)}
+          maxLength={4000} rows={4} placeholder={'Người nhận: …\nSĐT: …\nĐịa chỉ: …'} disabled={extracting} /></label>
+        <button type="button" disabled={!source.trim() || extracting || pending} onClick={() => void extract()}>Tách thông tin</button>
+      </details>
+      {notice && <p role="status">{notice}</p>}
+      <label>Người nhận<input name="recipient_name" value={recipient.name} maxLength={200}
+        onChange={(event) => setRecipient({ ...recipient, name: event.target.value })} /></label>
+      <label>Điện thoại người nhận<input name="recipient_phone" type="tel" value={recipient.phone} maxLength={32}
+        onChange={(event) => setRecipient({ ...recipient, phone: event.target.value })} /></label>
+      {suggestions.length > 0 && <label>Số điện thoại tìm thấy<select defaultValue="" onChange={(event) => {
+        if (event.target.value) setRecipient({ ...recipient, phone: event.target.value })
+      }}><option value="">Chọn số người nhận</option>
+        {suggestions.map((phone) => <option key={phone} value={phone}>{phone}</option>)}
+      </select></label>}
+      <label>Địa chỉ<textarea name="address" value={recipient.address} maxLength={1000} required rows={3}
+        onChange={(event) => setRecipient({ ...recipient, address: event.target.value })} /></label>
       {error && <p role="alert" className="form-error">{error}</p>}
       <div className="actions">
-        <button type="submit" disabled={pending}>Lưu địa chỉ</button>
+        <button type="submit" disabled={pending || extracting}>Lưu địa chỉ</button>
         <button type="button" onClick={onCancel} disabled={pending}>Hủy</button>
       </div>
     </form>
