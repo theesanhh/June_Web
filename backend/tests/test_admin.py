@@ -83,3 +83,19 @@ def test_session_reports_unmigrated_database(tmp_path: Path):
     engine.dispose()
     with TestClient(create_app(db_path=db), base_url=BASE_URL) as client:
         assert client.get(SESSION).status_code == 503
+
+
+def test_settings_require_an_active_session_and_save_vnd(client: TestClient):
+    endpoint = '/api/settings'
+    settings = {'shop_name': '  June Studio  ', 'high_value_set_threshold': 600_000}
+    assert client.get(endpoint).status_code == 401
+    assert client.put(endpoint, json=settings).status_code == 401
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    assert client.get(endpoint).json() == {'shop_name': 'June', 'high_value_set_threshold': None}
+    assert client.put(endpoint, json={**settings, 'high_value_set_threshold': 1.5}).status_code == 422
+    assert client.put(endpoint, json=settings).json() == {**settings, 'shop_name': 'June Studio'}
+    assert client.get(endpoint).json()['high_value_set_threshold'] == 600_000
+    assert client.get('/api/health').json()['shop_name'] == 'June Studio'
+    assert client.put(endpoint, json={**settings, 'high_value_set_threshold': None}).status_code == 200
+    assert client.get(endpoint).json()['high_value_set_threshold'] is None

@@ -41,4 +41,4 @@ Khi sửa giao diện, giữ FastAPI chạy và mở PowerShell thứ hai trong 
 
 ## Tiến độ
 
-Đã triển khai giao diện trạng thái, migration SQLite, đăng nhập và đăng xuất Admin. Giao diện cài đặt và sao lưu local là các phần tiếp theo của nền tảng. Các module nghiệp vụ chưa được triển khai.
+Đã triển khai giao diện trạng thái, migration SQLite, đăng nhập Admin và cài đặt cửa hàng. Admin có thể đổi tên cửa hàng và đặt ngưỡng giá trị cao cho set bằng VND. Ngưỡng để trống đến khi Admin cấu hình. Các module nghiệp vụ và sao lưu local sẽ được triển khai tiếp.

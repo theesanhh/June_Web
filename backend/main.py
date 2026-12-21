@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from backend.auth import router as admin_router
 from backend.database import ROOT, database_path, open_database
+from backend.settings import router as settings_router
 
 logger = logging.getLogger('uvicorn.error')
 
@@ -52,6 +53,7 @@ def create_app(db_path: Path | None = None, dist_dir: Path | None = None) -> Fas
         raise HTTPException(status_code=503, detail='Database chưa sẵn sàng.')
 
     app.include_router(admin_router)
+    app.include_router(settings_router)
     if (dist / 'index.html').is_file():
         app.mount('/', StaticFiles(directory=dist, html=True), name='frontend')
 

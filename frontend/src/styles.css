@@ -25,6 +25,10 @@ h1 { margin: 0 0 1.5rem; font-size: clamp(1.8rem, 4vw, 2.5rem); }
 .admin-panel input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .form-error { color: light-dark(#943333, #ffaaaa); }
 .form-error + form { margin-top: .75rem; }
+.stacked-form { display: grid; gap: .75rem; }
+.stacked-form label { display: grid; gap: .4rem; font-weight: 600; }
+.stacked-form input, .stacked-form textarea, .stacked-form select { box-sizing: border-box; width: 100%; padding: .65rem .8rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--surface); color: inherit; font: inherit; }
+.stacked-form button { justify-self: start; margin-top: 0; }
 .status { display: flex; align-items: center; gap: .6rem; font-weight: 650; }
 .dot { width: .65rem; height: .65rem; flex: none; border-radius: 50%; background: var(--muted); }
 [data-state='ready'] .dot { background: light-dark(#208157, #66d8a2); }

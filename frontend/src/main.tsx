@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import AdminPanel from './AdminPanel'
+import SettingsPanel from './SettingsPanel'
 import './styles.css'
 
 type Connection =
@@ -71,7 +72,9 @@ function App() {
       </header>
       <main>
         <h1>Quản trị cửa hàng</h1>
-        <AdminPanel />
+        <AdminPanel>
+          <SettingsPanel onSaved={() => setAttempt((value) => value + 1)} />
+        </AdminPanel>
         <section className="panel" aria-labelledby="system-title">
           <h2 id="system-title">Trạng thái hệ thống</h2>
           <div role="status" className="status" data-state={statusColor}>

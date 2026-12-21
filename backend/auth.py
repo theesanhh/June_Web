@@ -78,15 +78,31 @@ def auth_database(request: Request) -> Iterator[Engine]:
 AuthDatabase = Annotated[Engine, Depends(auth_database)]
 
 
+def session_is_active(engine: Engine, digest: str | None) -> bool:
+    if digest is None:
+        return False
+    with engine.connect() as conn:
+        return conn.execute(text('''
+            SELECT 1 FROM admin_sessions WHERE token_hash = :digest AND expires_at > :now
+        '''), {'digest': digest, 'now': int(time.time())}).scalar() == 1
+
+
+def require_admin(request: Request, response: Response, engine: AuthDatabase) -> Engine:
+    if not session_is_active(engine, request_session_digest(request)):
+        raise HTTPException(status_code=401, detail='Cần đăng nhập Admin.', headers=NO_CACHE)
+    response.headers.update(NO_CACHE)
+    return engine
+
+
+AdminDatabase = Annotated[Engine, Depends(require_admin)]
+
+
 @router.get('/session')
 def get_session(request: Request, response: Response, engine: AuthDatabase) -> SessionStatus:
     response.headers.update(NO_CACHE)
-    digest = request_session_digest(request)
     with engine.connect() as conn:
         configured = conn.execute(text('SELECT 1 FROM admin_account WHERE id = 1')).scalar() == 1
-        authenticated = configured and digest is not None and conn.execute(text('''
-            SELECT 1 FROM admin_sessions WHERE token_hash = :digest AND expires_at > :now
-        '''), {'digest': digest, 'now': int(time.time())}).scalar() == 1
+    authenticated = configured and session_is_active(engine, request_session_digest(request))
     return SessionStatus(configured=configured, authenticated=authenticated)
 
 

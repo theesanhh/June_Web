@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 
 type Session = { configured: boolean; authenticated: boolean }
 
@@ -18,7 +18,7 @@ async function readSession(response: Response): Promise<Session> {
 
 const sessionUrl = '/api/admin/session'
 
-export default function AdminPanel() {
+export default function AdminPanel({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [error, setError] = useState('')
@@ -86,6 +86,7 @@ export default function AdminPanel() {
   }
 
   return (
+    <>
     <section className="panel admin-panel" aria-labelledby="admin-title">
       <h2 id="admin-title">{session?.authenticated ? 'Tài khoản Admin' : 'Đăng nhập Admin'}</h2>
       {error && <p className="form-error" role="alert">{error}</p>}
@@ -117,5 +118,7 @@ export default function AdminPanel() {
         </form>
       )}
     </section>
+    {session?.authenticated && children}
+    </>
   )
 }
