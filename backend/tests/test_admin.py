@@ -242,6 +242,10 @@ def test_set_tracks_physical_units_and_freeship_units_separately(client: TestCli
     assert client.get(endpoint).json()['components'][0]['size'] == 'M'
     assert client.put(endpoint, json=values).status_code == 409
     assert client.put(f"/api/products/{shirt['id']}/set", json=values).status_code == 409
+    customer = client.post('/api/customers', json={'name': 'Đặt set'}).json()
+    order = {'customer_id': customer['id'], 'items': [{'product_id': product_set['id'], 'quantity': 1, 'unit_price': 600_000}]}
+    assert client.put('/api/settings', json={'shop_name': 'June', 'high_value_set_threshold': 600_000}).status_code == 200
+    assert client.put('/api/orders/draft', json=order).json()['required_deposit'] == 300_000
 
 
 def test_confirm_order_without_address_and_keep_quoted_price(client: TestClient):
@@ -372,6 +376,8 @@ def test_shipping_quote_split_discount_and_ready_quantity(client: TestClient):
     assert client.post(f'{path}/{shipment_id}/dispatch', json=handover).json()['status'] == 'dispatched'
     assert client.post(f'{path}/{shipment_id}/delivered').json()['status'] == 'delivered'
     assert client.get(f'/api/orders/{order_id}').json()['status'] == 'confirmed'
+    exemption_path = f"/api/customers/{customer['id']}/deposit-exemption"
+    assert client.put(exemption_path, json={'enabled': True}).status_code == 409
 
     second = client.post(path, json={**preparation, 'request_id': str(uuid4()), 'expected_cod': quote['cod'],
                                     'items': [{'order_item_id': item, 'quantity': 2}],
@@ -400,6 +406,15 @@ def test_shipping_quote_split_discount_and_ready_quantity(client: TestClient):
     total = client.get('/api/dashboard').json()
     assert total['work']['delivered'] == 2 and total['money']['merchandise_revenue'] == 330_000
     assert total['products'][0]['units'] == 3 and total['customers'][0]['id'] == customer['id']
+    assert client.put(exemption_path, json={'enabled': True}).json()['active'] is True
+    exempt_order = client.put('/api/orders/draft', json={'customer_id': customer['id'], 'items': [item_input]}).json()
+    assert exempt_order['required_deposit'] == 0
+    with client.app.state.engine.begin() as conn:
+        conn.execute(text("UPDATE deposit_exemptions SET expires_on = '2020-01-01'"))
+    assert client.get(f"/api/customers/{customer['id']}").json()['deposit_exemption']['active'] is False
+    assert client.post(f"/api/orders/{exempt_order['id']}/confirm", json={
+        'version': exempt_order['version'], 'received_deposit': 0,
+    }).json()['required_deposit'] == 150_000
     assert client.delete(SESSION).status_code == 204
     assert client.get('/api/dashboard').status_code == 401
 

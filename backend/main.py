@@ -20,6 +20,7 @@ from backend.catalog import router as catalog_router
 from backend.customers import router as customers_router
 from backend.dashboard import router as dashboard_router
 from backend.database import ROOT, database_path, open_database
+from backend.deposit_routes import router as deposit_router
 from backend.excel_import_preview import router as import_preview_router
 from backend.excel_reports import router as reports_router
 from backend.finance import router as finance_router
@@ -83,6 +84,7 @@ def create_app(db_path: Path | None = None, dist_dir: Path | None = None) -> Fas
         raise HTTPException(status_code=503, detail='Database chưa sẵn sàng.')
 
     app.include_router(admin_router)
+    app.include_router(deposit_router)
     app.include_router(settings_router)
     app.include_router(backup_router)
     app.include_router(customers_router)

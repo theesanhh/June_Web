@@ -6,12 +6,14 @@ type Address = { id: number; customer_id: number; recipient_name: string; recipi
 type History = { id: number; event: string; created_at: number;
   snapshot: Partial<Customer & Address & { related_customer_id: number; shipment_id: number; counted: boolean }> }
 type ProfileSummary = Pick<Customer, 'id' | 'name' | 'instagram'>
+type Exemption = { enabled: boolean; active: boolean; high_value_sets: boolean; expires_on: string | null; primary_customer_id: number }
 type CustomerDetail = Customer & {
   addresses: Address[]
   phone_matches: ProfileSummary[]
   linked_profiles: ProfileSummary[]
   primary_customer_id: number | null
   bom_count: number
+  deposit_exemption: Exemption
   history: History[]
 }
 type CustomerList = { items: Customer[]; has_more: boolean }
@@ -40,6 +42,42 @@ function saveOptions(method: 'POST' | 'PUT', body: object): RequestInit {
 
 function customerLabel(customer: Pick<Customer, 'id' | 'name' | 'instagram'>) {
   return customer.name || (customer.instagram ? `@${customer.instagram}` : `Khách #${customer.id}`)
+}
+
+function DepositExemption({ id, status, onSaved }: { id: number; status: Exemption; onSaved: () => void }) {
+  const [enabled, setEnabled] = useState(status.enabled)
+  const [sets, setSets] = useState(status.high_value_sets)
+  const [pending, setPending] = useState(false)
+  const [message, setMessage] = useState('')
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setPending(true)
+    setMessage('')
+    try {
+      await customersRequest<Exemption>(`/${id}/deposit-exemption`, saveOptions('PUT', { enabled, high_value_sets: sets }))
+      setMessage('Đã lưu quyền miễn cọc.')
+      onSaved()
+    } catch (failure) {
+      setMessage(failure instanceof Error ? failure.message : 'Không thể thay đổi quyền miễn cọc.')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return <details className="workspace-detail">
+    <summary>{status.active ? `Miễn cọc đến ${status.expires_on?.split('-').reverse().join('/')}`
+      : status.enabled ? 'Quyền miễn cọc đã hết hạn' : 'Miễn cọc'}</summary>
+    <form className="stacked-form" onSubmit={save}>
+      {id !== status.primary_customer_id && <p>Áp dụng theo hồ sơ chính #{status.primary_customer_id}.</p>}
+      <label className="check-label"><input type="checkbox" checked={enabled} disabled={pending}
+        onChange={(event) => setEnabled(event.target.checked)} /> Cấp quyền miễn cọc</label>
+      <label className="check-label"><input type="checkbox" checked={enabled && sets} disabled={pending || !enabled}
+        onChange={(event) => setSets(event.target.checked)} /> Miễn cọc cả set giá trị cao</label>
+      {message && <p role="status">{message}</p>}
+      <button type="submit" disabled={pending}>Lưu quyền miễn cọc</button>
+    </form>
+  </details>
 }
 
 function CustomerForm({ customer, onSaved, onCancel }: {
@@ -166,6 +204,7 @@ const historyLabels: Record<string, string> = {
   profile_created: 'Tạo hồ sơ', profile_updated: 'Cập nhật hồ sơ', address_added: 'Thêm địa chỉ', address_updated: 'Sửa địa chỉ',
   profile_linked: 'Liên kết hồ sơ', profile_unlinked: 'Tách hồ sơ',
   bom_changed: 'Cập nhật quyết định bom hàng',
+  deposit_exemption: 'Cập nhật quyền miễn cọc',
 }
 
 export default function CustomersPanel() {
@@ -284,6 +323,8 @@ export default function CustomersPanel() {
           {detail.instagram && <p><a href={`https://www.instagram.com/${detail.instagram}/`} target="_blank" rel="noreferrer">@{detail.instagram}</a></p>}
           {detail.notes && <p className="preserve-lines">{detail.notes}</p>}
           <p>Số lần bom đã xác nhận {detail.bom_count}</p>
+          <DepositExemption key={`exemption-${detail.id}`} id={detail.id} status={detail.deposit_exemption}
+            onSaved={() => setRefresh((value) => value + 1)} />
           <button type="button" onClick={() => setEditing(true)}>Sửa hồ sơ</button>
           {detail.primary_customer_id && (
             <p>Đã liên kết với <button className="text-button" type="button"

@@ -51,6 +51,8 @@ Trang **Tổng quan** hiển thị bảy ngày gần nhất, số lần giao và
 
 Mục **Khách hàng** hỗ trợ tạo và tìm hồ sơ, cập nhật Instagram, lưu nhiều địa chỉ giao hàng và xem lịch sử. Khi hai hồ sơ có cùng số điện thoại người mua, Admin có thể xác nhận liên kết để xem chung địa chỉ và lịch sử, rồi tách lại khi cần.
 
+Admin cấp hoặc thu hồi quyền miễn cọc cho khách có đơn hoàn thành trong ba tháng gần đây. Có tùy chọn riêng cho set giá trị cao. Quyền hết hạn sau ba tháng kể từ đơn hoàn thành gần nhất và hệ thống kiểm tra lại mức cọc khi chốt đơn.
+
 Trong form địa chỉ, có thể dán văn bản chứa người nhận, số điện thoại và địa chỉ để điền gợi ý. Admin xem lại trước khi lưu. Luồng dán văn bản dùng được với nội dung sao chép từ hội thoại và các trường có nhãn.
 
 OCR ảnh chụp chạy local qua Tesseract với dữ liệu `vie` và `eng`. Cài engine và model nếu cần dùng ảnh, rồi khởi động lại June OMS. Có thể chỉ định đường dẫn tuyệt đối của chương trình qua `JUNE_TESSERACT` và thư mục model qua `JUNE_TESSDATA`. Ảnh và kết quả OCR được xử lý tạm trong bộ nhớ trước khi Admin duyệt. [Tài liệu cài model Tesseract](https://tesseract-ocr.github.io/tessdoc/Data-Files.html)

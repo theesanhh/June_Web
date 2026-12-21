@@ -1,6 +1,6 @@
 import json
 import time
-from datetime import date, datetime, time as clock_time, timedelta, timezone
+from datetime import date, datetime, time as clock_time
 from typing import Annotated
 from uuid import UUID
 
@@ -12,6 +12,7 @@ from sqlalchemy.engine import Connection
 from backend.auth import AdminDatabase
 from backend.catalog import Amount, find_product
 from backend.customers import find_customer
+from backend.deposit_exemptions import VIETNAM, exemption_status
 from backend.product_sets import load_set
 from backend.settings import MAX_VND
 from backend.variants import find_variant
@@ -19,7 +20,6 @@ from backend.variants import find_variant
 router = APIRouter(prefix='/api/orders', tags=['orders'])
 Reference = Annotated[int, Field(strict=True, gt=0)]
 Notes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)]
-VIETNAM = timezone(timedelta(hours=7))
 TRASH_RETENTION_SECONDS = 30 * 24 * 60 * 60
 
 
@@ -77,14 +77,20 @@ def snapshot_item(conn: Connection, item: dict) -> dict:
             'set': load_set(conn, product['id'])}
 
 
-def suggested_deposit(conn: Connection, items: list[dict]) -> int | None:
+def suggested_deposit(conn: Connection, customer_id: int, items: list[dict]) -> int | None:
     threshold = conn.execute(text("SELECT value FROM shop_settings WHERE key = 'high_value_set_threshold'")).scalar()
+    exemption = exemption_status(conn, customer_id)
     result = 0
     for item in items:
         set_config = item['product_snapshot']['set']
+        if exemption['active'] and (set_config is None or exemption['high_value_sets']):
+            continue
         if set_config is not None and not threshold:
             return None
-        unit_deposit = (item['unit_price'] + 1) // 2 if set_config is not None and item['unit_price'] >= int(threshold) else 50_000
+        high_value_set = set_config is not None and item['unit_price'] >= int(threshold)
+        if exemption['active'] and not high_value_set:
+            continue
+        unit_deposit = (item['unit_price'] + 1) // 2 if high_value_set else 50_000
         result += unit_deposit * item['quantity']
     if result > MAX_VND:
         raise HTTPException(status_code=422, detail='Tổng cọc yêu cầu vượt giới hạn lưu trữ.')
@@ -157,7 +163,7 @@ def save_draft(payload: DraftInput, engine: AdminDatabase):
         purge_expired_drafts(conn, int(time.time()) - TRASH_RETENTION_SECONDS)
         for item in items:
             item['product_snapshot'] = snapshot_item(conn, item)
-        required = suggested_deposit(conn, items)
+        required = suggested_deposit(conn, payload.customer_id, items)
         if existing:
             order_id = existing['id']
             conn.execute(text('''
@@ -238,8 +244,10 @@ def confirm_order(order_id: int, payload: Confirmation, engine: AdminDatabase):
         if not order['items']:
             raise HTTPException(status_code=422, detail='Thêm ít nhất một dòng sản phẩm trước khi chốt đơn.')
         now = int(time.time())
-        conn.execute(text("UPDATE orders SET status = 'confirmed', confirmed_at = :now, version = version + 1 WHERE id = :id"),
-                     {'now': now, 'id': order_id})
+        required = suggested_deposit(conn, order['customer_id'], order['items'])
+        conn.execute(text('''
+            UPDATE orders SET status = 'confirmed', confirmed_at = :now, required_deposit = :required, version = version + 1 WHERE id = :id
+        '''), {'now': now, 'id': order_id, 'required': required})
         if payload.received_deposit:
             conn.execute(text('INSERT INTO order_payments (order_id, amount, recorded_at) VALUES (:id, :amount, :now)'),
                          {'id': order_id, 'amount': payload.received_deposit, 'now': now})

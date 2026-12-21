@@ -10,6 +10,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.exc import IntegrityError
 
 from backend.auth import AdminDatabase
+from backend.deposit_exemptions import exemption_status
 
 router = APIRouter(prefix='/api/customers', tags=['customers'])
 Name = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
@@ -171,8 +172,9 @@ def get_customer(customer_id: int, engine: AdminDatabase):
                 customer_id = :id OR customer_id IN (SELECT linked_id FROM customer_links WHERE primary_id = :id)
             )
         '''), {'id': customer_id}).scalar_one()
+        deposit_exemption = exemption_status(conn, customer_id)
     return {**customer, 'addresses': addresses, 'phone_matches': matches,
-            'primary_customer_id': primary_id, 'linked_profiles': linked, 'bom_count': bom_count,
+            'primary_customer_id': primary_id, 'linked_profiles': linked, 'bom_count': bom_count, 'deposit_exemption': deposit_exemption,
             'history': [dict(row) | {'snapshot': json.loads(row['snapshot'])} for row in history]}
 
 

@@ -8,6 +8,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.exc import IntegrityError
 
 from backend.auth import AdminDatabase
+from backend.deposit_exemptions import renew_current_exemptions
 from backend.shipping import shipment_detail
 
 router = APIRouter(prefix='/api/shipments/{shipment_id}', tags=['transport'])
@@ -68,8 +69,9 @@ def delivered(shipment_id: int, engine: AdminDatabase):
         shipment = transition(conn, shipment_id, 'dispatched', 'delivered')
         if shipment['status'] == 'delivered':
             return shipment
+        now = int(time.time())
         conn.execute(text("UPDATE shipments SET status = 'delivered', delivered_at = :now WHERE id = :id"),
-                     {'id': shipment_id, 'now': int(time.time())})
+                     {'id': shipment_id, 'now': now})
         conn.execute(text('''
             UPDATE orders SET status = 'completed', version = version + 1
             WHERE status = 'confirmed' AND id IN (
@@ -82,6 +84,7 @@ def delivered(shipment_id: int, engine: AdminDatabase):
                 )
             )
         '''), {'id': shipment_id})
+        renew_current_exemptions(conn, shipment_id, now)
         return shipment_detail(conn, shipment_id)
 
 
