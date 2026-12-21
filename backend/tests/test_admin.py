@@ -171,3 +171,27 @@ def test_customer_phone_matching_and_address_history(client: TestClient):
     assert client.delete(f"{path}/links/{other['id']}").status_code == 204
     assert client.get(path).json()['addresses'] == []
     assert client.get(other_path).json()['addresses'][0]['address'] == 'Địa chỉ mới'
+
+
+def test_catalog_price_history_profit_and_inactive_filter(client: TestClient):
+    endpoint = '/api/products'
+    assert client.get(endpoint).status_code == 401
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    values = {'sku': 'ao-01', 'name': 'Áo thử', 'sale_price': 150_000, 'purchase_estimate': 100_000}
+    result = client.post(endpoint, json=values)
+    assert result.status_code == 201
+    product = result.json()
+    assert product['sku'] == 'AO-01'
+    assert product['estimated_profit'] is None
+    assert client.get(endpoint, params={'q': 'ÁO'}).json()['items'][0]['id'] == product['id']
+    assert client.post(endpoint, json=values).status_code == 409
+    assert client.post(endpoint, json={**values, 'sale_price': -1}).status_code == 422
+    path = f"{endpoint}/{product['id']}"
+    result = client.put(path, json={**product, 'sale_price': 160_000, 'shipping_estimate': 10_000, 'active': False})
+    assert result.status_code == 200
+    assert result.json()['estimated_profit'] == 50_000
+    assert client.put(path, json=product).status_code == 409
+    assert [record['sale_price'] for record in client.get(path).json()['price_history']] == [160_000, 150_000]
+    assert client.get(endpoint, params={'state': 'active'}).json()['items'] == []
+    assert client.get(endpoint, params={'state': 'inactive'}).json()['items'][0]['id'] == product['id']

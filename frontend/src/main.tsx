@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import AdminPanel from './AdminPanel'
+import CatalogPanel from './CatalogPanel'
 import CustomersPanel from './CustomersPanel'
 import SettingsPanel from './SettingsPanel'
 import './styles.css'
@@ -24,7 +25,7 @@ function readShopName(data: unknown): string {
 function App() {
   const [connection, setConnection] = useState<Connection>({ state: 'checking' })
   const [attempt, setAttempt] = useState(0)
-  const [section, setSection] = useState<'customers' | 'settings'>('customers')
+  const [section, setSection] = useState<'customers' | 'catalog' | 'settings'>('customers')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -77,9 +78,12 @@ function App() {
         <AdminPanel>
           <nav className="workspace-nav actions" aria-label="Quản lý cửa hàng">
             <button type="button" aria-pressed={section === 'customers'} onClick={() => setSection('customers')}>Khách hàng</button>
+            <button type="button" aria-pressed={section === 'catalog'} onClick={() => setSection('catalog')}>Sản phẩm</button>
             <button type="button" aria-pressed={section === 'settings'} onClick={() => setSection('settings')}>Cài đặt</button>
           </nav>
-          {section === 'customers' ? <CustomersPanel /> : <SettingsPanel onSaved={() => setAttempt((value) => value + 1)} />}
+          {section === 'customers' && <CustomersPanel />}
+          {section === 'catalog' && <CatalogPanel />}
+          {section === 'settings' && <SettingsPanel onSaved={() => setAttempt((value) => value + 1)} />}
         </AdminPanel>
         <section className="panel" aria-labelledby="system-title">
           <h2 id="system-title">Trạng thái hệ thống</h2>

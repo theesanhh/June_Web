@@ -44,6 +44,8 @@ th, td { padding: .65rem; border-bottom: 1px solid var(--border); text-align: le
 .address-row { margin-block: .75rem; }
 .address-row button { margin-top: .35rem; }
 .preserve-lines { white-space: pre-wrap; overflow-wrap: anywhere; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: .75rem; }
+.inline-form select { padding: .65rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--surface); color: inherit; font: inherit; }
 .status { display: flex; align-items: center; gap: .6rem; font-weight: 650; }
 .dot { width: .65rem; height: .65rem; flex: none; border-radius: 50%; background: var(--muted); }
 [data-state='ready'] .dot { background: light-dark(#208157, #66d8a2); }
