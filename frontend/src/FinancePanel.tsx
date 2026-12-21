@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { vnd } from './catalogClient'
 
 type Summary = { start: string; end: string; merchandise_revenue: number; deposited: number; paid_cod: number;
-  cash_in: number; pending_cod: number }
+  cash_in: number; pending_cod: number; refunds: number; net_cash: number }
 type Outstanding = { id: number; carrier: string; tracking_code: string; delivered_at: number; cod: number }
 type Settlement = { id: number; carrier: string; expected: number; received: number; difference: number;
   received_at: number; notes: string }
@@ -105,6 +105,8 @@ export default function FinancePanel() {
           <div><dt>Cọc và thanh toán trước thực nhận</dt><dd>{vnd.format(summary.deposited)}</dd></div>
           <div><dt>COD hãng đã chuyển</dt><dd>{vnd.format(summary.paid_cod)}</dd></div>
           <div><dt>Tổng tiền vào được ghi nhận</dt><dd>{vnd.format(summary.cash_in)}</dd></div>
+          <div><dt>Tiền đã hoàn cho khách</dt><dd>{vnd.format(summary.refunds)}</dd></div>
+          <div><dt>Dòng tiền ròng trong phạm vi theo dõi</dt><dd>{vnd.format(summary.net_cash)}</dd></div>
           <div><dt>COD còn chờ đối soát</dt><dd>{vnd.format(summary.pending_cod)}</dd></div>
         </dl>
       </>}

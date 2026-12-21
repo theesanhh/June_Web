@@ -11,6 +11,7 @@ type Summary = { id: number; status: 'draft' | 'confirmed' | 'completed' | 'canc
   customer_instagram: string | null; total_amount: number; confirmed_at: number | null }
 type Order = Summary & { customer_id: number; notes: string; order_discount: number; required_deposit: number | null;
   received_deposit: number; items: Line[]; version: number; gross_amount: number; line_discount_total: number;
+  cancellation: { reason: string; disposition: 'refund' | 'held_outside' | 'forfeit'; amount: number; refund_at: number | null } | null;
   payments: { id: number; amount: number; recorded_at: number }[] }
 type OrderPage = { items: Summary[]; has_more: boolean }
 
@@ -42,6 +43,55 @@ function lineName(line: Line) {
 
 const moneyDate = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short' })
 const inputDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short' })
+const depositDisposition = { refund: 'Đã hoàn tiền', held_outside: 'Khách giữ lại cho lần sau', forfeit: 'Shop giữ cọc sau khi đã đặt hàng' }
+
+function OrderCancellation({ order, onSaved }: { order: Order; onSaved: (order: Order) => void }) {
+  const [disposition, setDisposition] = useState<keyof typeof depositDisposition>('refund')
+  const [pending, setPending] = useState(false)
+  const [message, setMessage] = useState('')
+  const cancellation = order.cancellation
+
+  async function cancel(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!window.confirm(`Xác nhận hủy toàn bộ đơn #${order.id}?`)) return
+    const fields = new FormData(event.currentTarget)
+    setPending(true)
+    setMessage('')
+    try {
+      onSaved(await request<Order>(`/api/orders/${order.id}/cancel`, write('POST', {
+        version: order.version, reason: fields.get('reason'), disposition,
+        refunded_on: disposition === 'refund' ? fields.get('refunded_on') : null,
+      })))
+    } catch (failure) {
+      setMessage(failure instanceof Error ? failure.message : 'Không thể hủy đơn.')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  if (cancellation) return <div className="workspace-detail">
+    <h4>Thông tin hủy đơn</h4>
+    <p>{depositDisposition[cancellation.disposition]} · {vnd.format(cancellation.amount)}</p>
+    {cancellation.refund_at !== null && <p>Ngày hoàn {moneyDate.format(cancellation.refund_at * 1000)}</p>}
+    <p className="preserve-lines">{cancellation.reason}</p>
+  </div>
+  if (order.status !== 'confirmed') return null
+
+  return <details className="workspace-detail">
+    <summary>Hủy toàn bộ đơn</summary>
+    <form className="stacked-form" onSubmit={cancel}>
+      <label>Lý do hủy<textarea name="reason" rows={2} maxLength={4000} required disabled={pending} /></label>
+      <label>Xử lý cọc đã nhận ({vnd.format(order.received_deposit)})<select value={disposition}
+        onChange={(event) => setDisposition(event.target.value as keyof typeof depositDisposition)} disabled={pending}>
+        {Object.entries(depositDisposition).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      </select></label>
+      {disposition === 'refund' && <label>Ngày đã hoàn tiền<input name="refunded_on" type="date" required
+        defaultValue={inputDate.format(Date.now())} max={inputDate.format(Date.now())} disabled={pending} /></label>}
+      {message && <p className="form-error" role="alert">{message}</p>}
+      <button type="submit" disabled={pending}>Xác nhận hủy đơn</button>
+    </form>
+  </details>
+}
 
 function OrderPayments({ order, onSaved }: { order: Order; onSaved: (order: Order) => void }) {
   const [pending, setPending] = useState(false)
@@ -326,6 +376,7 @@ export default function OrdersPanel() {
           {line.line_discount > 0 && ` · Giảm ${vnd.format(line.line_discount)}`}{line.notes && ` · ${line.notes}`}</li>)}</ul>
         {order.notes && <p className="preserve-lines">{order.notes}</p>}
         <OrderPayments key={order.id} order={order} onSaved={saved} />
+        <OrderCancellation key={`cancel-${order.id}`} order={order} onSaved={saved} />
       </div>}
     </section>
   )

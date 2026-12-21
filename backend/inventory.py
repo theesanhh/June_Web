@@ -47,14 +47,17 @@ class ReserveInput(BaseModel):
 
 
 def reserved_stock(conn: Connection) -> dict[int, int]:
-    return dict(conn.execute(text('SELECT order_item_id, SUM(quantity) FROM stock_allocations GROUP BY order_item_id')).tuples().all())
+    return dict(conn.execute(text('''
+        SELECT order_item_id, SUM(quantity) FROM stock_allocations WHERE released_at IS NULL GROUP BY order_item_id
+    ''')).tuples().all())
 
 
 def lot_detail(conn: Connection, lot_id: int) -> dict:
     row = conn.execute(text('''
         SELECT l.id, l.product_id, l.variant_id, l.source, l.condition, l.quantity, l.resale_price, l.notes, l.received_at,
                l.returned_shipment_id, p.sku, p.name, v.color, v.size, v.style,
-               l.quantity - COALESCE((SELECT SUM(a.quantity) FROM stock_allocations a WHERE a.lot_id = l.id), 0) AS remaining
+               l.quantity - COALESCE((SELECT SUM(a.quantity) FROM stock_allocations a
+                                      WHERE a.lot_id = l.id AND a.released_at IS NULL), 0) AS remaining
         FROM stock_lots l JOIN products p ON p.id = l.product_id LEFT JOIN product_variants v ON v.id = l.variant_id
         WHERE l.id = :id
     '''), {'id': lot_id}).mappings().one_or_none()
@@ -116,7 +119,8 @@ def reserve_candidates(lot_id: int, engine: AdminDatabase):
         rows = conn.execute(text('''
             SELECT i.id, i.order_id, c.name, c.instagram, i.quantity - COALESCE((
                 SELECT SUM(a.quantity) FROM purchase_allocations a WHERE a.order_item_id = i.id
-            ), 0) - COALESCE((SELECT SUM(a.quantity) FROM stock_allocations a WHERE a.order_item_id = i.id), 0) AS remaining
+            ), 0) - COALESCE((SELECT SUM(a.quantity) FROM stock_allocations a
+                              WHERE a.order_item_id = i.id AND a.released_at IS NULL), 0) AS remaining
             FROM order_items i JOIN orders o ON o.id = i.order_id JOIN customers c ON c.id = o.customer_id
             WHERE o.status = 'confirmed' AND i.product_id = :product_id AND i.variant_id IS :variant_id
                 AND json_extract(i.product_snapshot, '$.set') IS NULL
@@ -141,7 +145,8 @@ def reserve_stock(lot_id: int, payload: ReserveInput, engine: AdminDatabase):
             raise HTTPException(status_code=409, detail='Số lượng giữ vượt hàng có thể bán trong lô.')
         line = conn.execute(text('''
             SELECT i.id, i.quantity - COALESCE((SELECT SUM(a.quantity) FROM purchase_allocations a WHERE a.order_item_id = i.id), 0)
-                - COALESCE((SELECT SUM(a.quantity) FROM stock_allocations a WHERE a.order_item_id = i.id), 0) AS remaining
+                - COALESCE((SELECT SUM(a.quantity) FROM stock_allocations a
+                            WHERE a.order_item_id = i.id AND a.released_at IS NULL), 0) AS remaining
             FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.status = 'confirmed' AND i.id = :item
                 AND i.product_id = :product_id AND i.variant_id IS :variant_id AND json_extract(i.product_snapshot, '$.set') IS NULL
         '''), lot | {'item': payload.order_item_id}).mappings().one_or_none()

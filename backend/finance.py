@@ -128,9 +128,13 @@ def summary(engine: AdminDatabase, start: date | None = None, end: date | None =
         paid_cod = conn.execute(text('''
             SELECT COALESCE(SUM(received), 0) FROM cod_settlements WHERE received_at >= :start AND received_at < :end
         '''), period).scalar_one()
+        refunds = conn.execute(text('''
+            SELECT COALESCE(SUM(amount), 0) FROM order_cancellations WHERE refund_at >= :start AND refund_at < :end
+        '''), period).scalar_one()
         pending_cod = conn.execute(text('''
             SELECT COALESCE(SUM(json_extract(h.amounts, '$.cod')), 0) FROM shipments h
             WHERE h.status = 'delivered' AND NOT EXISTS (SELECT 1 FROM cod_settlement_shipments s WHERE s.shipment_id = h.id)
         ''')).scalar_one()
     return {'start': start, 'end': end, 'merchandise_revenue': revenue, 'deposited': deposited, 'paid_cod': paid_cod,
-            'cash_in': deposited + paid_cod, 'pending_cod': pending_cod}
+            'cash_in': deposited + paid_cod, 'pending_cod': pending_cod, 'refunds': refunds,
+            'net_cash': deposited + paid_cod - refunds}

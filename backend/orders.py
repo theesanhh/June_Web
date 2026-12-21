@@ -103,8 +103,14 @@ def load_order(conn: Connection, order_id: int) -> dict:
     payments = conn.execute(text('''
         SELECT id, amount, recorded_at FROM order_payments WHERE order_id = :id ORDER BY recorded_at, id
     '''), {'id': order_id}).mappings().all()
+    cancellation = None
+    if order['status'] == 'cancelled':
+        row = conn.execute(text('''
+            SELECT reason, disposition, amount, cancelled_at, refund_at, had_purchases FROM order_cancellations WHERE order_id = :id
+        '''), {'id': order_id}).mappings().one_or_none()
+        cancellation = dict(row) if row else None
     return (dict(order) | {'items': items, 'payments': [dict(payment) for payment in payments],
-                           'received_deposit': sum(payment['amount'] for payment in payments)}
+                           'received_deposit': sum(payment['amount'] for payment in payments), 'cancellation': cancellation}
             | order_totals(items, order['order_discount']))
 
 

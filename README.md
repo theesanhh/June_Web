@@ -63,6 +63,8 @@ Mục **Tài chính** ghi doanh thu tiền hàng khi giao thành công và ghi d
 
 Mục **Kho có sẵn** nhập hàng đã thực nhận và kiểm tra, ghi nguồn, tình trạng và giá bán lại do Admin quyết định. Hàng hỏng có tồn vật lý riêng. Hàng hoàn cần mã lần giao đã hoàn về. Admin có thể giữ hàng có thể bán cho dòng đơn sản phẩm lẻ, làm giảm nhu cầu đặt và tăng số lượng soạn được.
 
+Admin có thể hủy toàn bộ đơn đã chốt trước khi tạo lần giao. Hệ thống lưu quyết định xử lý cọc, giải phóng hàng đã giữ trong kho và ghi tiền hoàn theo ngày thực tế. Lịch sử đặt hàng Trung Quốc của đơn bị hủy vẫn dùng được khi đối chiếu hàng về.
+
 ## Sao lưu và phục hồi SQLite
 
 Sau khi đăng nhập, chọn **Tải bản sao lưu SQLite** trong **Cài đặt cửa hàng**. Có thể tạo bản sao vào thư mục `data/backups` bằng lệnh dưới đây.

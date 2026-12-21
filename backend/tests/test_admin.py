@@ -270,6 +270,14 @@ def test_confirm_order_without_address_and_keep_quoted_price(client: TestClient)
     assert client.post(f'{path}/payments', json=deposit).json()['received_deposit'] == 175_000
     assert client.post(f'{path}/payments', json={**deposit, 'amount': 30_000}).status_code == 409
     assert len(client.get(path).json()['payments']) == 2
+    refund_day = client.get('/api/finance/summary').json()['end']
+    cancellation = {'version': confirmed['version'], 'reason': 'Khách đổi ý', 'disposition': 'refund', 'refunded_on': refund_day}
+    assert client.post(f'{path}/cancel', json={**cancellation, 'disposition': 'forfeit', 'refunded_on': None}).status_code == 422
+    result = client.post(f'{path}/cancel', json=cancellation)
+    assert result.status_code == 200 and result.json()['status'] == 'cancelled'
+    assert client.post(f'{path}/cancel', json=cancellation).status_code == 200
+    assert client.get('/api/finance/summary').json()['refunds'] == 175_000
+    assert client.get('/api/procurement/demand').json() == []
 
 
 def test_purchase_only_counts_confirmed_demand_and_is_retry_safe(client: TestClient):
@@ -413,3 +421,9 @@ def test_inspected_stock_reduces_procurement_and_prevents_overallocation(client:
     demand = client.get('/api/procurement/demand').json()[0]
     assert demand['stock'] == demand['remaining'] == 1
     assert client.get('/api/shipments/ready').json()[0]['ready'] == 1
+    order_path = f"/api/orders/{draft['id']}"
+    version = client.get(order_path).json()['version']
+    assert client.post(f'{order_path}/cancel', json={'version': version, 'reason': 'Không còn nhu cầu',
+                                                    'disposition': 'held_outside'}).status_code == 200
+    assert next(item for item in client.get('/api/inventory').json()['items'] if item['id'] == lot_id)['available'] == 1
+    assert client.get('/api/shipments/ready').json() == []
