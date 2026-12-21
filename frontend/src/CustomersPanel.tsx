@@ -2,11 +2,14 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 
 type Customer = { id: number; name: string; instagram: string | null; buyer_phone: string | null; notes: string; version: number }
-type Address = { id: number; recipient_name: string; recipient_phone: string | null; address: string; version: number }
-type History = { id: number; event: string; created_at: number; snapshot: Partial<Customer & Address> }
+type Address = { id: number; customer_id: number; recipient_name: string; recipient_phone: string | null; address: string; version: number }
+type History = { id: number; event: string; created_at: number; snapshot: Partial<Customer & Address & { related_customer_id: number }> }
+type ProfileSummary = Pick<Customer, 'id' | 'name' | 'instagram'>
 type CustomerDetail = Customer & {
   addresses: Address[]
-  phone_matches: Pick<Customer, 'id' | 'name' | 'instagram'>[]
+  phone_matches: ProfileSummary[]
+  linked_profiles: ProfileSummary[]
+  primary_customer_id: number | null
   history: History[]
 }
 type CustomerList = { items: Customer[]; has_more: boolean }
@@ -14,6 +17,7 @@ type CustomerList = { items: Customer[]; has_more: boolean }
 async function customersRequest<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`/api/customers${path}`, { cache: 'no-store', ...options })
   if (response.status === 401) throw new Error('Phiên đã hết hạn. Hãy đăng nhập lại.')
+  if (response.status === 204) return undefined as T
   const data = await response.json()
   if (!response.ok) {
     const detail = typeof data.detail === 'string' ? data.detail : data.detail?.[0]?.msg
@@ -110,6 +114,7 @@ function AddressForm({ customerId, address, onSaved, onCancel }: {
 
 const historyLabels: Record<string, string> = {
   profile_created: 'Tạo hồ sơ', profile_updated: 'Cập nhật hồ sơ', address_added: 'Thêm địa chỉ', address_updated: 'Sửa địa chỉ',
+  profile_linked: 'Liên kết hồ sơ', profile_unlinked: 'Tách hồ sơ',
 }
 
 export default function CustomersPanel() {
@@ -123,6 +128,8 @@ export default function CustomersPanel() {
   const [refresh, setRefresh] = useState(0)
   const [listError, setListError] = useState('')
   const [detailError, setDetailError] = useState('')
+  const [linkPending, setLinkPending] = useState(false)
+  const activeAddress = detail?.addresses.find((item) => item.id === addressEdit)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -153,6 +160,26 @@ export default function CustomersPanel() {
     setEditing(false)
     setAddressEdit(null)
     setRefresh((value) => value + 1)
+  }
+
+  async function changeLink(primary: number, linked: ProfileSummary, action: 'link' | 'unlink') {
+    const label = customerLabel(linked)
+    const prompt = action === 'link'
+      ? `Xác nhận ${label} và hồ sơ #${primary} là cùng một người mua?`
+      : `Tách hồ sơ ${label} khỏi hồ sơ #${primary}?`
+    if (!window.confirm(prompt)) return
+    setLinkPending(true)
+    setDetailError('')
+    try {
+      const base = `/${primary}/links`
+      await customersRequest<void>(action === 'link' ? base : `${base}/${linked.id}`,
+        action === 'link' ? saveOptions('POST', { linked_id: linked.id }) : { method: 'DELETE' })
+      setRefresh((value) => value + 1)
+    } catch (failure) {
+      setDetailError(failure instanceof Error ? failure.message : 'Không thể cập nhật liên kết.')
+    } finally {
+      setLinkPending(false)
+    }
   }
 
   return (
@@ -206,11 +233,29 @@ export default function CustomersPanel() {
           {detail.instagram && <p><a href={`https://www.instagram.com/${detail.instagram}/`} target="_blank" rel="noreferrer">@{detail.instagram}</a></p>}
           {detail.notes && <p className="preserve-lines">{detail.notes}</p>}
           <button type="button" onClick={() => setEditing(true)}>Sửa hồ sơ</button>
+          {detail.primary_customer_id && (
+            <p>Đã liên kết với <button className="text-button" type="button"
+              onClick={() => selectCustomer(detail.primary_customer_id)}>hồ sơ #{detail.primary_customer_id}</button>.</p>
+          )}
+          {detail.linked_profiles.length > 0 && (
+            <div className="workspace-detail">
+              <h4>Hồ sơ đã liên kết</h4>
+              <ul>{detail.linked_profiles.map((linked) => (
+                <li className="actions" key={linked.id}>
+                  <button className="text-button" type="button" onClick={() => selectCustomer(linked.id)}>{customerLabel(linked)}</button>
+                  <button type="button" disabled={linkPending} onClick={() => void changeLink(detail.id, linked, 'unlink')}>Tách hồ sơ</button>
+                </li>
+              ))}</ul>
+            </div>
+          )}
           {detail.phone_matches.length > 0 && (
             <div className="workspace-detail">
               <h4>Cùng số điện thoại người mua</h4>
               <ul>{detail.phone_matches.map((match) => (
-                <li key={match.id}><button className="text-button" type="button" onClick={() => selectCustomer(match.id)}>{customerLabel(match)}</button></li>
+                <li className="actions" key={match.id}>
+                  <button className="text-button" type="button" onClick={() => selectCustomer(match.id)}>{customerLabel(match)}</button>
+                  <button type="button" disabled={linkPending} onClick={() => void changeLink(detail.id, match, 'link')}>Liên kết hồ sơ</button>
+                </li>
               ))}</ul>
             </div>
           )}
@@ -224,7 +269,7 @@ export default function CustomersPanel() {
               </div>
             ))}
             {addressEdit === null ? <button type="button" onClick={() => setAddressEdit('new')}>Thêm địa chỉ</button> : (
-              <AddressForm key={addressEdit} customerId={detail.id} address={detail.addresses.find((item) => item.id === addressEdit)}
+              <AddressForm key={addressEdit} customerId={activeAddress?.customer_id ?? detail.id} address={activeAddress}
                 onCancel={() => setAddressEdit(null)} onSaved={() => { setAddressEdit(null); setRefresh((value) => value + 1) }} />
             )}
           </div>
@@ -235,7 +280,8 @@ export default function CustomersPanel() {
                 <time dateTime={new Date(created_at * 1000).toISOString()}>{new Date(created_at * 1000).toLocaleString('vi-VN')}</time>
                 {' · '}{historyLabels[event] ?? event}
                 <p className="preserve-lines">{[snapshot.name, snapshot.instagram && `@${snapshot.instagram}`, snapshot.buyer_phone,
-                  snapshot.notes, snapshot.recipient_name, snapshot.recipient_phone, snapshot.address].filter(Boolean).join(' · ')}</p>
+                  snapshot.notes, snapshot.recipient_name, snapshot.recipient_phone, snapshot.address,
+                  snapshot.related_customer_id && `Hồ sơ #${snapshot.related_customer_id}`].filter(Boolean).join(' · ')}</p>
               </li>
             ))}</ul>
           </details>

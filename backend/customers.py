@@ -81,6 +81,10 @@ class AddressUpdate(AddressInput):
     version: Version
 
 
+class CustomerLink(BaseModel):
+    linked_id: Annotated[int, Field(strict=True, gt=0)]
+
+
 def find_customer(conn: Connection, customer_id: int) -> dict:
     row = conn.execute(text(f'SELECT {CUSTOMER_FIELDS} FROM customers WHERE id = :id'),
                        {'id': customer_id}).mappings().one_or_none()
@@ -107,9 +111,13 @@ def list_customers(engine: AdminDatabase, q: Annotated[str, Query(max_length=200
         phone = term
     with engine.connect() as conn:
         rows = conn.execute(text(f'''
-            SELECT {CUSTOMER_FIELDS} FROM customers
-            WHERE instr(search_name, :term) > 0 OR instr(COALESCE(instagram, ''), :instagram) > 0
-               OR instr(COALESCE(buyer_phone, ''), :phone) > 0
+            SELECT {CUSTOMER_FIELDS} FROM customers WHERE id IN (
+                SELECT COALESCE(link.primary_id, candidate.id)
+                FROM customers AS candidate LEFT JOIN customer_links AS link ON link.linked_id = candidate.id
+                WHERE instr(candidate.search_name, :term) > 0
+                   OR instr(COALESCE(candidate.instagram, ''), :instagram) > 0
+                   OR instr(COALESCE(candidate.buyer_phone, ''), :phone) > 0
+            )
             ORDER BY id DESC LIMIT 51 OFFSET :offset
         '''), {'term': term, 'instagram': term.removeprefix('@') or term, 'phone': phone, 'offset': offset}).mappings().all()
     return {'items': rows[:50], 'has_more': len(rows) > 50}
@@ -135,18 +143,65 @@ def create_customer(payload: CustomerInput, engine: AdminDatabase):
 def get_customer(customer_id: int, engine: AdminDatabase):
     with engine.connect() as conn:
         customer = find_customer(conn, customer_id)
+        primary_id = conn.execute(text('SELECT primary_id FROM customer_links WHERE linked_id = :id'),
+                                  {'id': customer_id}).scalar_one_or_none()
+        linked = conn.execute(text('''
+            SELECT id, name, instagram FROM customers WHERE id IN (
+                SELECT linked_id FROM customer_links WHERE primary_id = :id
+            ) ORDER BY id
+        '''), {'id': customer_id}).mappings().all()
         addresses = conn.execute(text(f'''
-            SELECT {ADDRESS_FIELDS} FROM customer_addresses WHERE customer_id = :id ORDER BY id DESC
+            SELECT customer_id, {ADDRESS_FIELDS} FROM customer_addresses
+            WHERE customer_id = :id OR customer_id IN (
+                SELECT linked_id FROM customer_links WHERE primary_id = :id
+            ) ORDER BY id DESC
         '''), {'id': customer_id}).mappings().all()
         history = conn.execute(text('''
-            SELECT id, event, snapshot, created_at FROM customer_history
-            WHERE customer_id = :id ORDER BY id DESC
+            SELECT id, event, snapshot, created_at, customer_id FROM customer_history
+            WHERE customer_id = :id OR customer_id IN (
+                SELECT linked_id FROM customer_links WHERE primary_id = :id
+            ) ORDER BY id DESC
         '''), {'id': customer_id}).mappings().all()
         matches = conn.execute(text('''
-            SELECT id, name, instagram FROM customers WHERE buyer_phone = :phone AND id != :id ORDER BY id
-        '''), {'phone': customer['buyer_phone'], 'id': customer_id}).mappings().all()
+            SELECT id, name, instagram FROM customers WHERE buyer_phone = :phone AND id != :id
+              AND id NOT IN (SELECT linked_id FROM customer_links) ORDER BY id
+        '''), {'phone': customer['buyer_phone'] if primary_id is None else None, 'id': customer_id}).mappings().all()
     return {**customer, 'addresses': addresses, 'phone_matches': matches,
+            'primary_customer_id': primary_id, 'linked_profiles': linked,
             'history': [dict(row) | {'snapshot': json.loads(row['snapshot'])} for row in history]}
+
+
+@router.post('/{customer_id}/links', status_code=204)
+def link_customer(customer_id: int, payload: CustomerLink, engine: AdminDatabase):
+    linked_id = payload.linked_id
+    if customer_id == linked_id:
+        raise HTTPException(status_code=409, detail='Hãy chọn hai hồ sơ khác nhau.')
+    keys = {'primary': customer_id, 'linked': linked_id}
+    with engine.begin() as conn:
+        conn.exec_driver_sql('BEGIN IMMEDIATE')
+        primary = find_customer(conn, customer_id)
+        linked = find_customer(conn, linked_id)
+        if not primary['buyer_phone'] or primary['buyer_phone'] != linked['buyer_phone']:
+            raise HTTPException(status_code=409, detail='Hai hồ sơ phải có cùng số điện thoại người mua đã xác nhận.')
+        existing = conn.execute(text('''
+            SELECT 1 FROM customer_links WHERE linked_id IN (:primary, :linked) OR primary_id = :linked LIMIT 1
+        '''), keys).scalar()
+        if existing is not None:
+            raise HTTPException(status_code=409, detail='Hãy mở hồ sơ chính hoặc tách liên kết cũ trước.')
+        conn.execute(text('INSERT INTO customer_links (primary_id, linked_id) VALUES (:primary, :linked)'), keys)
+        record_change(conn, customer_id, 'profile_linked', {'related_customer_id': linked_id})
+        record_change(conn, linked_id, 'profile_linked', {'related_customer_id': customer_id})
+
+
+@router.delete('/{customer_id}/links/{linked_id}', status_code=204)
+def unlink_customer(customer_id: int, linked_id: int, engine: AdminDatabase):
+    with engine.begin() as conn:
+        cursor = conn.execute(text('DELETE FROM customer_links WHERE primary_id = :primary AND linked_id = :linked'),
+                              {'primary': customer_id, 'linked': linked_id})
+        if cursor.rowcount != 1:
+            raise HTTPException(status_code=404, detail='Không tìm thấy liên kết hồ sơ.')
+        record_change(conn, customer_id, 'profile_unlinked', {'related_customer_id': linked_id})
+        record_change(conn, linked_id, 'profile_unlinked', {'related_customer_id': customer_id})
 
 
 @router.put('/{customer_id}')

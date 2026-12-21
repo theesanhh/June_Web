@@ -160,3 +160,14 @@ def test_customer_phone_matching_and_address_history(client: TestClient):
     assert client.put(other_path, json={**other, 'buyer_phone': '0912345678'}).status_code == 200
     assert client.put(other_path, json=other).status_code == 409
     assert client.get(path).json()['phone_matches'][0]['id'] == other['id']
+
+    assert client.post(f'{path}/links', json={'linked_id': other['id']}).status_code == 204
+    merged = client.get(path).json()
+    assert merged['linked_profiles'][0]['id'] == other['id']
+    assert merged['addresses'][0]['customer_id'] == other['id']
+    assert merged['phone_matches'] == []
+    assert client.get(endpoint, params={'q': 'mua hộ'}).json()['items'][0]['id'] == customer['id']
+    assert client.post(f'{other_path}/links', json={'linked_id': customer['id']}).status_code == 409
+    assert client.delete(f"{path}/links/{other['id']}").status_code == 204
+    assert client.get(path).json()['addresses'] == []
+    assert client.get(other_path).json()['addresses'][0]['address'] == 'Địa chỉ mới'
