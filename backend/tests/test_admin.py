@@ -9,6 +9,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
+from openpyxl import load_workbook
 from PIL import Image
 from sqlalchemy import text
 
@@ -510,3 +511,25 @@ def test_recipient_text_suggests_fields_without_writing_customer_data(client: Te
     assert client.get('/api/customers').json()['items'] == []
     result = client.post(endpoint, json={'text': 'SĐT: 0912345678 / 0987654321'}).json()
     assert result['recipient_phone'] is None and len(result['phone_candidates']) == 2
+
+
+def test_excel_export_requires_admin_and_treats_notes_as_text(client: TestClient):
+    path = '/api/reports/orders.xlsx'
+    assert client.get(path).status_code == 401
+    assert client.get('/api/reports/catalog.xlsx').status_code == 401
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    customer = client.post('/api/customers', json={'name': 'Excel thử'}).json()
+    assert client.put('/api/orders/draft', json={'customer_id': customer['id'], 'items': [], 'notes': '=1+1'}).status_code == 200
+    filtered = client.get(path, params={'status': 'confirmed'})
+    assert filtered.status_code == 200
+    with closing(load_workbook(BytesIO(filtered.content), read_only=True)) as book:
+        assert len(list(book['Đơn hàng'].rows)) == 1
+    response = client.get(path, params={'status': 'draft'})
+    assert response.status_code == 200
+    assert response.headers['cache-control'] == 'no-store'
+    assert 'attachment' in response.headers['content-disposition']
+    with closing(load_workbook(BytesIO(response.content), read_only=True)) as book:
+        assert book.sheetnames == ['Đơn hàng', 'Dòng hàng']
+        assert book['Đơn hàng']['H2'].value == '=1+1'
+        assert book['Đơn hàng']['H2'].data_type == 's'

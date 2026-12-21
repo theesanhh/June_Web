@@ -130,6 +130,7 @@ export default function CatalogPanel() {
           <button type="submit">Tìm</button>
         </form>
         <button type="button" onClick={() => show('new')}>Thêm sản phẩm</button>
+        <a href="/api/reports/catalog.xlsx">Xuất toàn bộ catalog Excel</a>
       </div>
       <ProductImageSearch onSelect={(product) => show(product.id)} />
       {error && <p className="form-error" role="alert">{error}</p>}

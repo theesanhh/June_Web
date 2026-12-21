@@ -18,6 +18,7 @@ from backend.cancellations import router as cancellations_router
 from backend.catalog import router as catalog_router
 from backend.customers import router as customers_router
 from backend.database import ROOT, database_path, open_database
+from backend.excel_reports import router as reports_router
 from backend.finance import router as finance_router
 from backend.image_search import router as image_search_router
 from backend.inventory import router as inventory_router
@@ -95,6 +96,7 @@ def create_app(db_path: Path | None = None, dist_dir: Path | None = None) -> Fas
     app.include_router(product_images_router)
     app.include_router(image_search_router)
     app.include_router(recipient_text_router)
+    app.include_router(reports_router)
     if (dist / 'index.html').is_file():
         app.mount('/', StaticFiles(directory=dist, html=True), name='frontend')
 

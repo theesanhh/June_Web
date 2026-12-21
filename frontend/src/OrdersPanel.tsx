@@ -340,6 +340,7 @@ export default function OrdersPanel() {
   const [trashOpen, setTrashOpen] = useState(false)
   const [trash, setTrash] = useState<TrashItem[] | null>(null)
   const [restoring, setRestoring] = useState(false)
+  const [exportStatus, setExportStatus] = useState('all')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -397,6 +398,16 @@ export default function OrdersPanel() {
       <button type="button" disabled={view.mode === 'loading'} onClick={() => void open('draft')}>
         {page?.items.some((item) => item.status === 'draft') ? 'Mở bản nháp' : 'Thêm đơn hàng mới'}
       </button>
+      <details className="workspace-detail">
+        <summary>Xuất Excel đơn hàng</summary>
+        <div className="inline-form">
+          <label>Trạng thái trong file <select value={exportStatus} onChange={(event) => setExportStatus(event.target.value)}>
+            <option value="all">Tất cả</option>
+            {Object.entries(statusLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select></label>
+          <a href={`/api/reports/orders.xlsx?${new URLSearchParams({ status: exportStatus })}`}>Tải Excel</a>
+        </div>
+      </details>
       {error && <p className="form-error" role="alert">{error}</p>}
       {page && page.items.length === 0 && <p>Chưa có đơn hàng.</p>}
       {page && page.items.length > 0 && <div className="table-scroll"><table>
