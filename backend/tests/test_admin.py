@@ -660,7 +660,8 @@ def test_order_amendment_preserves_purchased_quantity_and_historical_line_ids(cl
     confirmed = client.post(f'{order_path}/confirm', json={'version': draft['version'], 'received_deposit': 150_000}).json()
     original_id = confirmed['items'][0]['id']
     purchase = {'request_id': str(uuid4()), 'allocations': [{'order_item_id': original_id, 'component_position': -1, 'quantity': 1}]}
-    assert client.post('/api/procurement/batches', json=purchase).status_code == 201
+    ordered = client.post('/api/procurement/batches', json=purchase)
+    assert ordered.status_code == 201
     path = f'{order_path}/amendments'
     assert client.get(path).json()['locked'][str(original_id)] == 1
     changes = {'version': confirmed['version'], 'line_id': original_id, 'order_discount': 0, 'reason': 'Đổi hai áo chưa đặt sang size L',
@@ -679,3 +680,19 @@ def test_order_amendment_preserves_purchased_quantity_and_historical_line_ids(cl
     assert removed.status_code == 200 and len(removed.json()['items']) == 1
     assert client.get('/api/procurement/demand').json() == []
     assert len(client.get(path).json()['history']) == 2
+
+    batch_path = f"/api/procurement/batches/{ordered.json()['id']}"
+    shortage = {**purchase['allocations'][0], 'request_id': str(uuid4()), 'reason': 'Nhà cung cấp xác nhận hết hàng'}
+    assert client.post(f'{batch_path}/shortages', json={**shortage, 'quantity': 2}).status_code == 409
+    result = client.post(f'{batch_path}/shortages', json=shortage)
+    assert result.status_code == 201 and len(result.json()) == 1
+    assert len(client.post(f'{batch_path}/shortages', json=shortage).json()) == 1
+    allocation = client.get(batch_path).json()['allocations'][0]
+    assert allocation['quantity'] == allocation['shortage'] == 1
+    assert client.get(f'{batch_path}/receipts').json()['targets'][0]['remaining'] == 0
+    assert client.get('/api/procurement/demand').json()[0]['remaining'] == 1
+    assert client.get(path).json()['locked'][str(original_id)] == 0
+    after = client.post(path, json={**changes, 'version': removed.json()['version'],
+                                    'replacement': {**initial, 'variant_id': variant['id'], 'quantity': 1, 'line_discount': 0}})
+    assert after.status_code == 200 and after.json()['items'][0]['id'] != original_id
+    assert client.get(batch_path).json()['allocations'][0]['order_item_id'] == original_id

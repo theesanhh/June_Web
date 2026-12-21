@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import ReceivingPanel from './ReceivingPanel'
+import SupplierShortagesPanel from './SupplierShortagesPanel'
 import { procurementRequest } from './procurementClient'
 
 type ProductLabel = { sku: string; name: string; attributes: string[]; kind: 'item' | 'set' }
 type DemandLine = ProductLabel & { order_item_id: number; order_id: number; component_position: number; remaining: number }
 type Group = ProductLabel & { product_id: number; variant_id: number | null; required: number; placed: number; stock: number; remaining: number; lines: DemandLine[] }
-type BatchLine = DemandLine & { quantity: number }
+type BatchLine = DemandLine & { quantity: number; shortage: number }
 type Batch = { id: number; supplier_ref: string; notes: string; placed_at: number; quantity: number }
 type BatchDetail = Omit<Batch, 'quantity'> & { allocations: BatchLine[] }
 
@@ -132,8 +133,11 @@ export default function ProcurementPanel() {
         {detail && <div className="workspace-detail">
           <h4>Đợt đặt #{detail.id}</h4>
           {detail.notes && <p className="preserve-lines">{detail.notes}</p>}
-          <ul>{detail.allocations.map((line) => <li key={allocationKey(line)}>Đơn #{line.order_id} · {label(line)} · {line.quantity}</li>)}</ul>
-          <ReceivingPanel key={detail.id} batchId={detail.id} />
+          <ul>{detail.allocations.map((line) => <li key={allocationKey(line)}>Đơn #{line.order_id} · {label(line)} · {line.quantity}
+            {line.shortage > 0 && ` · Nhà cung cấp không giao ${line.shortage}`}</li>)}</ul>
+          <SupplierShortagesPanel key={`shortage-${detail.id}`} batchId={detail.id} allocations={detail.allocations}
+            onSaved={() => { setRefresh((value) => value + 1); void open(detail.id) }} />
+          <ReceivingPanel key={`${detail.id}:${detail.allocations.reduce((sum, line) => sum + line.shortage, 0)}`} batchId={detail.id} />
         </div>}
       </div>
     </section>

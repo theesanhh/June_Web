@@ -51,7 +51,7 @@ def target_key(item) -> tuple[int, int, int]:
 def expected_receipts(conn: Connection, batch_id: int) -> list[dict]:
     allocations = conn.execute(text('''
         SELECT i.*, a.quantity AS placed, a.component_position AS purchase_position
-        FROM purchase_allocations a JOIN order_items i ON i.id = a.order_item_id
+        FROM effective_purchase_allocations a JOIN order_items i ON i.id = a.order_item_id
         WHERE a.batch_id = :id ORDER BY i.order_id, i.id, a.component_position
     '''), {'id': batch_id}).mappings().all()
     if not allocations:

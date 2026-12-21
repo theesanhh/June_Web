@@ -30,7 +30,7 @@ class Amendment(BaseModel):
 
 def locked_quantities(conn: Connection, order: dict) -> dict[int, int]:
     bought = conn.execute(text('''
-        SELECT a.order_item_id, a.component_position, SUM(a.quantity) AS quantity FROM purchase_allocations a
+        SELECT a.order_item_id, a.component_position, SUM(a.quantity) AS quantity FROM effective_purchase_allocations a
         JOIN order_items i ON i.id = a.order_item_id WHERE i.order_id = :id GROUP BY a.order_item_id, a.component_position
     '''), {'id': order['id']}).mappings().all()
     stock = dict(conn.execute(text('''

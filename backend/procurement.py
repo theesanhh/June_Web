@@ -56,7 +56,7 @@ def order_demands(conn: Connection) -> list[dict]:
     ''')).mappings().all()
     purchased = conn.execute(text('''
         SELECT order_item_id, component_position, SUM(quantity) AS placed
-        FROM purchase_allocations GROUP BY order_item_id, component_position
+        FROM effective_purchase_allocations GROUP BY order_item_id, component_position
     ''')).mappings().all()
     totals = {(item['order_item_id'], item['component_position']): item['placed'] for item in purchased}
     stock = reserved_stock(conn)
@@ -76,13 +76,13 @@ def batch_detail(conn: Connection, batch_id: int) -> dict:
     if batch is None:
         raise HTTPException(status_code=404, detail='Không tìm thấy đợt đặt hàng.')
     rows = conn.execute(text('''
-        SELECT i.*, a.quantity AS purchased, a.component_position FROM purchase_allocations a
+        SELECT i.*, a.ordered AS purchased, a.shortage, a.component_position FROM effective_purchase_allocations a
         JOIN order_items i ON i.id = a.order_item_id WHERE a.batch_id = :id ORDER BY i.order_id, i.id, a.component_position
     '''), {'id': batch_id}).mappings().all()
     allocations = []
     for row in rows:
         demand = next(line for line in demand_lines(row) if line['component_position'] == row['component_position'])
-        allocations.append(demand | {'quantity': row['purchased']})
+        allocations.append(demand | {'quantity': row['purchased'], 'shortage': row['shortage']})
     return dict(batch) | {'allocations': allocations}
 
 

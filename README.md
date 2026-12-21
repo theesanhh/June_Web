@@ -75,6 +75,8 @@ Trước khi tạo lần giao, Admin có thể thêm sản phẩm, đổi hoặc
 
 Mục **Hàng cần đặt** tổng hợp số lượng còn thiếu từ đơn đã chốt. Admin chọn số lượng theo từng dòng nhu cầu trong mỗi đợt đặt. Set được tính nguyên set hoặc theo thành phần tùy cấu hình lưu lúc nhập đơn.
 
+Khi nhà cung cấp xác nhận không giao, Admin ghi nhận phần thiếu ngay trên đợt đặt. Hệ thống giữ số lượng đã đặt ban đầu và đưa phần thiếu trở lại danh sách cần đặt hoặc cho phép sửa dòng đơn tương ứng trước khi tạo lần giao.
+
 Mở một đợt đặt để kiểm hàng theo từng phần hàng về, nhập mã kiện và ghi riêng số lượng tốt hoặc lỗi. Set đặt nguyên được tách thành các món vật lý khi kiểm hàng.
 
 Mục **Soạn hàng** chọn số lượng từ hàng tốt đã kiểm, hỗ trợ giao một phần theo yêu cầu của khách và gộp đơn của cùng khách. Admin chọn địa chỉ, nhập phí và khoản trừ cọc để tính COD, sau đó in phiếu soạn và xác nhận đóng gói.
