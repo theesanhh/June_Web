@@ -236,3 +236,29 @@ def test_set_tracks_physical_units_and_freeship_units_separately(client: TestCli
     assert client.get(endpoint).json()['components'][0]['size'] == 'M'
     assert client.put(endpoint, json=values).status_code == 409
     assert client.put(f"/api/products/{shirt['id']}/set", json=values).status_code == 409
+
+
+def test_confirm_order_without_address_and_keep_quoted_price(client: TestClient):
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    customer = client.post('/api/customers', json={'instagram': 'preorder.test'}).json()
+    product = client.post('/api/products', json={'sku': 'ITEM-01', 'name': 'Áo', 'sale_price': 180_000}).json()
+    line = {'product_id': product['id'], 'quantity': 3, 'unit_price': 180_000, 'line_discount': 10_000}
+    values = {'customer_id': customer['id'], 'items': [line], 'order_discount': 20_000}
+    assert client.put('/api/orders/draft', json={**values, 'order_discount': 600_000}).status_code == 422
+    draft_response = client.put('/api/orders/draft', json=values)
+    assert draft_response.status_code == 200
+    draft = draft_response.json()
+    assert draft['status'] == 'draft' and draft['required_deposit'] == 150_000
+    assert draft['total_amount'] == 510_000 and draft['received_deposit'] == 0
+    assert client.put('/api/orders/draft', json=values).status_code == 409
+    path = f"/api/orders/{draft['id']}"
+    confirmation = {'version': draft['version'], 'received_deposit': 150_000}
+    assert client.post(f'{path}/confirm', json=confirmation).json()['status'] == 'confirmed'
+    assert client.post(f'{path}/confirm', json=confirmation).status_code == 409
+    assert client.get('/api/orders/draft').json() is None
+    assert client.put(f"/api/products/{product['id']}", json={**product, 'sale_price': 220_000}).status_code == 200
+    confirmed = client.get(path).json()
+    assert confirmed['items'][0]['unit_price'] == 180_000
+    assert confirmed['received_deposit'] == 150_000
+    assert client.get('/api/orders').json()['items'][0]['total_amount'] == 510_000

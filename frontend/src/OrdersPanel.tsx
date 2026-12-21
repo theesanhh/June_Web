@@ -1,0 +1,279 @@
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+import { productsRequest, vnd } from './catalogClient'
+
+type CustomerOption = { id: number; name: string; instagram: string | null }
+type ProductOption = { id: number; sku: string; name: string; sale_price: number }
+type VariantOption = { id: number; color: string; size: string; style: string; active: boolean; effective_price: number }
+type Line = { id: number; product_id: number; variant_id: number | null; quantity: number; unit_price: number;
+  line_discount: number; notes: string; product_snapshot: { sku: string; name: string; attributes: string[] } }
+type Summary = { id: number; status: 'draft' | 'confirmed' | 'completed' | 'cancelled'; customer_name: string;
+  customer_instagram: string | null; total_amount: number; confirmed_at: number | null }
+type Order = Summary & { customer_id: number; notes: string; order_discount: number; required_deposit: number | null;
+  received_deposit: number; items: Line[]; version: number; gross_amount: number; line_discount_total: number }
+type OrderPage = { items: Summary[]; has_more: boolean }
+
+const statusLabels = { draft: 'Bản nháp', confirmed: 'Chờ hàng', completed: 'Hoàn thành', cancelled: 'Đã hủy' }
+
+async function request<T>(url: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(url, { cache: 'no-store', ...options })
+  if (response.status === 401) throw new Error('Phiên đã hết hạn. Hãy đăng nhập lại.')
+  const data = await response.json()
+  if (!response.ok) {
+    throw new Error((typeof data.detail === 'string' ? data.detail : data.detail?.[0]?.msg) || 'Không thể xử lý yêu cầu đơn hàng.')
+  }
+  return data
+}
+
+function write(method: 'PUT' | 'POST', payload: object): RequestInit {
+  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(10000) }
+}
+
+function customerName(item: Summary) {
+  return item.customer_name || (item.customer_instagram ? `@${item.customer_instagram}` : 'Khách hàng')
+}
+
+function lineName(line: Line) {
+  const { sku, name, attributes } = line.product_snapshot
+  return [sku, name, ...attributes].join(' · ')
+}
+
+function DraftEditor({ draft, onSaved, onClose }: { draft: Order | null; onSaved: (order: Order) => void; onClose: () => void }) {
+  const [customers, setCustomers] = useState<CustomerOption[]>([])
+  const [customerQuery, setCustomerQuery] = useState('')
+  const [customerId, setCustomerId] = useState(draft?.customer_id ?? 0)
+  const [products, setProducts] = useState<ProductOption[]>([])
+  const [productQuery, setProductQuery] = useState('')
+  const [productId, setProductId] = useState(0)
+  const [variants, setVariants] = useState<VariantOption[] | null>([])
+  const [variantId, setVariantId] = useState(0)
+  const [lines, setLines] = useState<Line[]>(draft?.items ?? [])
+  const [orderDiscount, setOrderDiscount] = useState(draft?.order_discount ?? 0)
+  const [notes, setNotes] = useState(draft?.notes ?? '')
+  const [dirty, setDirty] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  const gross = lines.reduce((sum, line) => sum + line.quantity * line.unit_price, 0)
+  const total = gross - orderDiscount - lines.reduce((sum, line) => sum + line.line_discount, 0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    request<{ items: CustomerOption[] }>(`/api/customers?${new URLSearchParams({ q: customerQuery })}`, { signal: controller.signal })
+      .then(({ items }) => { if (!controller.signal.aborted) setCustomers(items) })
+      .catch((failure: Error) => { if (!controller.signal.aborted) setError(failure.message) })
+    return () => controller.abort()
+  }, [customerQuery])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const filters = new URLSearchParams({ q: productQuery, state: 'active' })
+    productsRequest<{ items: ProductOption[] }>(`?${filters}`, { signal: controller.signal })
+      .then(({ items }) => { if (!controller.signal.aborted) setProducts(items) })
+      .catch((failure: Error) => { if (!controller.signal.aborted) setError(failure.message) })
+    return () => controller.abort()
+  }, [productQuery])
+
+  useEffect(() => {
+    if (!productId) return
+    const controller = new AbortController()
+    productsRequest<VariantOption[]>(`/${productId}/variants`, { signal: controller.signal })
+      .then((data) => { if (!controller.signal.aborted) setVariants(data.filter((item) => item.active)) })
+      .catch((failure: Error) => { if (!controller.signal.aborted) setError(failure.message) })
+    return () => controller.abort()
+  }, [productId])
+
+  function addLine() {
+    const product = products.find((item) => item.id === productId)
+    if (!product) return
+    const variant = variants?.find((item) => item.id === variantId)
+    setLines([...lines, { id: Math.min(0, ...lines.map((item) => item.id)) - 1,
+      product_id: product.id, variant_id: variant?.id ?? null, quantity: 1, unit_price: variant?.effective_price ?? product.sale_price,
+      line_discount: 0, notes: '', product_snapshot: { sku: product.sku, name: product.name,
+        attributes: variant ? [variant.color, variant.size, variant.style].filter(Boolean) : [] } }])
+    setDirty(true)
+  }
+
+  function editLine(id: number, changes: Partial<Line>) {
+    setLines(lines.map((line) => line.id === id ? { ...line, ...changes } : line))
+    setDirty(true)
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError('')
+    setPending(true)
+    try {
+      const payload = { customer_id: customerId, order_discount: orderDiscount, notes, version: draft?.version ?? null,
+        items: lines.map(({ product_id, variant_id, quantity, unit_price, line_discount, notes: lineNotes }) => ({
+          product_id, variant_id, quantity, unit_price, line_discount, notes: lineNotes,
+        })) }
+      onSaved(await request<Order>('/api/orders/draft', write('PUT', payload)))
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Không thể lưu bản nháp.')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  async function confirm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!draft || dirty) return
+    const amount = Number(new FormData(event.currentTarget).get('deposit'))
+    if (!Number.isSafeInteger(amount) || amount < 0) { setError('Nhập tiền cọc bằng số nguyên VND.'); return }
+    if (!window.confirm('Xác nhận chốt đơn và ghi nhận tiền cọc thực nhận?')) return
+    setPending(true)
+    setError('')
+    try {
+      onSaved(await request<Order>(`/api/orders/${draft.id}/confirm`, write('POST', { version: draft.version, received_deposit: amount })))
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Không thể chốt đơn.')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <div className="workspace-detail">
+      <h3>{draft ? `Đơn nháp #${draft.id}` : 'Thêm đơn hàng mới'}</h3>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <form className="stacked-form" onSubmit={save}>
+        <div className="form-grid">
+          <label>Tìm khách hàng<input value={customerQuery} maxLength={200} onChange={(event) => setCustomerQuery(event.target.value)} /></label>
+          <label>Khách hàng<select value={customerId} onChange={(event) => { setCustomerId(Number(event.target.value)); setDirty(true) }} required>
+            <option value="">Chọn khách hàng</option>
+            {customerId !== 0 && !customers.some((item) => item.id === customerId) && (
+              <option value={customerId}>{draft?.customer_id === customerId ? customerName(draft) : `Khách #${customerId}`}</option>
+            )}
+            {customers.map((item) => <option value={item.id} key={item.id}>{item.name || `Khách #${item.id}`}{item.instagram && ` · @${item.instagram}`}</option>)}
+          </select></label>
+          <label>Tìm sản phẩm<input value={productQuery} maxLength={200} onChange={(event) => {
+            setProductQuery(event.target.value); setProductId(0); setVariantId(0); setVariants([])
+          }} /></label>
+          <label>Sản phẩm<select value={productId} onChange={(event) => {
+            const next = Number(event.target.value); setProductId(next); setVariantId(0); setVariants(next ? null : [])
+          }}>
+            <option value={0}>Chọn sản phẩm</option>
+            {products.map((item) => <option value={item.id} key={item.id}>{item.sku} · {item.name}</option>)}
+          </select></label>
+          {Boolean(productId) && <label>Biến thể<select value={variantId} disabled={variants === null}
+            onChange={(event) => setVariantId(Number(event.target.value))}>
+            <option value={0}>Sản phẩm gốc</option>
+            {variants?.map((variant) => <option key={variant.id} value={variant.id}>{[variant.color, variant.size, variant.style].filter(Boolean).join(' · ')}</option>)}
+          </select></label>}
+        </div>
+        <button type="button" disabled={!productId || variants === null || pending} onClick={addLine}>Thêm dòng sản phẩm</button>
+        {lines.length > 0 && <div className="table-scroll"><table>
+          <thead><tr><th>Sản phẩm</th><th>Số lượng</th><th>Đơn giá (VND)</th><th>Giảm dòng (VND)</th><th>Ghi chú</th><th>Thao tác</th></tr></thead>
+          <tbody>{lines.map((line) => (
+            <tr key={line.id}>
+              <td>{lineName(line)}</td>
+              <td><input aria-label={`Số lượng ${lineName(line)}`} type="number" min={1} max={999} required value={line.quantity}
+                onChange={(event) => editLine(line.id, { quantity: Number(event.target.value) })} /></td>
+              <td><input aria-label={`Đơn giá ${lineName(line)}`} type="number" min={0} max={Number.MAX_SAFE_INTEGER} required value={line.unit_price}
+                onChange={(event) => editLine(line.id, { unit_price: Number(event.target.value) })} /></td>
+              <td><input aria-label={`Giảm giá ${lineName(line)}`} type="number" min={0} max={Number.MAX_SAFE_INTEGER} required value={line.line_discount}
+                onChange={(event) => editLine(line.id, { line_discount: Number(event.target.value) })} /></td>
+              <td><input aria-label={`Ghi chú ${lineName(line)}`} value={line.notes} maxLength={4000}
+                onChange={(event) => editLine(line.id, { notes: event.target.value })} /></td>
+              <td><button type="button" className="text-button" disabled={pending} onClick={() => {
+                setLines(lines.filter((item) => item.id !== line.id)); setDirty(true)
+              }}>Bỏ</button></td>
+            </tr>
+          ))}</tbody>
+        </table></div>}
+        <label>Giảm giá toàn đơn (VND)<input type="number" min={0} max={Number.MAX_SAFE_INTEGER} required value={orderDiscount}
+          onChange={(event) => { setOrderDiscount(Number(event.target.value)); setDirty(true) }} /></label>
+        <label>Ghi chú đơn hàng<textarea rows={3} maxLength={4000} value={notes}
+          onChange={(event) => { setNotes(event.target.value); setDirty(true) }} /></label>
+        <p>Tổng tiền hàng sau giảm {vnd.format(total)}</p>
+        <div className="actions">
+          <button type="submit" disabled={pending || !customerId}>Lưu nháp</button>
+          <button type="button" disabled={pending} onClick={onClose}>Đóng</button>
+        </div>
+      </form>
+      {draft && !dirty && draft.items.length > 0 && (
+        <form className="stacked-form workspace-detail" onSubmit={confirm}>
+          <p>{draft.required_deposit === null ? 'Chưa đặt ngưỡng set giá trị cao. Admin xác nhận mức cọc thực nhận.'
+            : `Cọc theo chính sách ${vnd.format(draft.required_deposit)}`}</p>
+          <label>Tiền cọc thực nhận (VND)<input name="deposit" type="number" min={0} max={Number.MAX_SAFE_INTEGER} required
+            placeholder="Nhập 0 nếu chưa nhận cọc" /></label>
+          <button type="submit" disabled={pending}>Chốt đơn</button>
+        </form>
+      )}
+    </div>
+  )
+}
+
+export default function OrdersPanel() {
+  const [page, setPage] = useState<OrderPage | null>(null)
+  const [offset, setOffset] = useState(0)
+  const [view, setView] = useState<{ mode: 'closed' | 'loading' } | { mode: 'open'; order: Order | null }>({ mode: 'closed' })
+  const [error, setError] = useState('')
+  const [refresh, setRefresh] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    request<OrderPage>(`/api/orders?offset=${offset}`, { signal: controller.signal }).then((data) => {
+      if (!controller.signal.aborted) setPage(data)
+    }).catch((failure: Error) => {
+      if (!controller.signal.aborted) setError(failure.message)
+    })
+    return () => controller.abort()
+  }, [offset, refresh])
+
+  async function open(path: string) {
+    setView({ mode: 'loading' })
+    setError('')
+    try {
+      setView({ mode: 'open', order: await request<Order | null>(`/api/orders/${path}`, { signal: AbortSignal.timeout(10000) }) })
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Không thể mở đơn.')
+      setView({ mode: 'closed' })
+    }
+  }
+
+  function saved(order: Order) {
+    setView({ mode: 'open', order })
+    setRefresh((value) => value + 1)
+  }
+
+  const order = view.mode === 'open' ? view.order : null
+  return (
+    <section className="panel workspace-panel" aria-labelledby="orders-title">
+      <h2 id="orders-title">Đơn hàng</h2>
+      <button type="button" disabled={view.mode === 'loading'} onClick={() => void open('draft')}>
+        {page?.items.some((item) => item.status === 'draft') ? 'Mở bản nháp' : 'Thêm đơn hàng mới'}
+      </button>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {page && page.items.length === 0 && <p>Chưa có đơn hàng.</p>}
+      {page && page.items.length > 0 && <div className="table-scroll"><table>
+        <thead><tr><th>Mã đơn</th><th>Khách</th><th>Trạng thái</th><th>Tiền hàng sau giảm</th></tr></thead>
+        <tbody>{page.items.map((item) => <tr key={item.id}>
+          <td><button type="button" className="text-button" disabled={view.mode === 'loading'} onClick={() => void open(String(item.id))}>#{item.id}</button></td>
+          <td>{customerName(item)}</td><td>{statusLabels[item.status]}</td><td>{vnd.format(item.total_amount)}</td>
+        </tr>)}</tbody>
+      </table></div>}
+      {Boolean(offset || page?.has_more) && <div className="actions">
+        <button type="button" disabled={!offset} onClick={() => setOffset(offset - 50)}>Trang trước</button>
+        <button type="button" disabled={!page?.has_more} onClick={() => setOffset(offset + 50)}>Trang sau</button>
+      </div>}
+      {view.mode === 'open' && (!order || order.status === 'draft') && (
+        <DraftEditor key={order ? `${order.id}:${order.version}` : 'new'} draft={order} onSaved={saved} onClose={() => setView({ mode: 'closed' })} />
+      )}
+      {order && order.status !== 'draft' && <div className="workspace-detail">
+        <h3>Đơn #{order.id} · {customerName(order)}</h3>
+        {order.confirmed_at && <p>Chốt lúc {new Date(order.confirmed_at * 1000).toLocaleString('vi-VN')}</p>}
+        <dl>
+          <div><dt>Tiền hàng trước giảm</dt><dd>{vnd.format(order.gross_amount)}</dd></div>
+          <div><dt>Tổng tiền hàng sau giảm</dt><dd>{vnd.format(order.total_amount)}</dd></div>
+          <div><dt>Cọc theo chính sách</dt><dd>{order.required_deposit === null ? 'Admin xác nhận' : vnd.format(order.required_deposit)}</dd></div>
+          <div><dt>Cọc thực nhận</dt><dd>{vnd.format(order.received_deposit)}</dd></div>
+        </dl>
+        <ul>{order.items.map((line) => <li key={line.id}>{lineName(line)} · {line.quantity} × {vnd.format(line.unit_price)}
+          {line.line_discount > 0 && ` · Giảm ${vnd.format(line.line_discount)}`}{line.notes && ` · ${line.notes}`}</li>)}</ul>
+        {order.notes && <p className="preserve-lines">{order.notes}</p>}
+      </div>}
+    </section>
+  )
+}

@@ -49,6 +49,8 @@ Mục **Sản phẩm** lưu SKU, danh mục, giá bán, giá nhập và phí v�
 
 Một sản phẩm có thể cấu hình thành set, với cách đặt nguyên set hoặc đặt từng thành phần. Số món vật lý và số món quy đổi để tính freeship được lưu riêng.
 
+Mục **Đơn hàng** cho phép lưu một bản nháp, nhập giá và giảm giá theo dòng hoặc toàn đơn, rồi chốt và xác nhận cọc thực nhận. Có thể chốt trước khi có địa chỉ. Giá, biến thể và cấu hình set được chụp lại trên dòng đơn khi lưu nháp để giữ nguyên dữ liệu của đơn đã chốt.
+
 ## Sao lưu và phục hồi SQLite
 
 Sau khi đăng nhập, chọn **Tải bản sao lưu SQLite** trong **Cài đặt cửa hàng**. Có thể tạo bản sao vào thư mục `data/backups` bằng lệnh dưới đây.
