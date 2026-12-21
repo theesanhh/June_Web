@@ -1,4 +1,6 @@
+import sqlite3
 import time
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -8,6 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from backend.auth import COOKIE_NAME, session_digest, set_admin_password
+from backend.backup import restore_backup
 from backend.database import ROOT, open_database
 from backend.main import create_app
 
@@ -99,3 +102,26 @@ def test_settings_require_an_active_session_and_save_vnd(client: TestClient):
     assert client.get('/api/health').json()['shop_name'] == 'June Studio'
     assert client.put(endpoint, json={**settings, 'high_value_set_threshold': None}).status_code == 200
     assert client.get(endpoint).json()['high_value_set_threshold'] is None
+
+
+def test_admin_backup_restore_preserves_data_and_excludes_sessions(client: TestClient, tmp_path: Path):
+    endpoint = '/api/backup'
+    assert client.get(endpoint).status_code == 401
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    response = client.get(endpoint)
+    assert response.status_code == 200
+    assert response.headers['content-type'] == 'application/zip'
+    assert response.headers['cache-control'] == 'no-store'
+    assert client.get(SESSION).json()['authenticated']
+
+    archive = tmp_path / 'backup.zip'
+    archive.write_bytes(response.content)
+    restored = tmp_path / 'restored.sqlite3'
+    restore_backup(archive, restored)
+    with pytest.raises(FileExistsError):
+        restore_backup(archive, restored)
+    with closing(sqlite3.connect(restored)) as connection:
+        assert connection.execute('SELECT COUNT(*) FROM admin_sessions').fetchone() == (0,)
+        assert connection.execute('SELECT COUNT(*) FROM admin_account').fetchone() == (1,)
+        assert connection.execute("SELECT value FROM shop_settings WHERE key = 'shop_name'").fetchone() == ('June',)

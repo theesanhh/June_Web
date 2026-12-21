@@ -78,6 +78,7 @@ export default function SettingsPanel({ onSaved }: { onSaved: () => void }) {
         <button type="button" onClick={() => { setMessage(''); setAttempt((value) => value + 1) }}>Tải lại</button>
       ) : <p role="status">Đang tải cài đặt…</p>}
       {message && <p role="status">{message}</p>}
+      <p><a href="/api/backup">Tải bản sao lưu SQLite</a></p>
     </section>
   )
 }

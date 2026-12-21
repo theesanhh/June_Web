@@ -41,4 +41,20 @@ Khi sửa giao diện, giữ FastAPI chạy và mở PowerShell thứ hai trong 
 
 ## Tiến độ
 
-Đã triển khai giao diện trạng thái, migration SQLite, đăng nhập Admin và cài đặt cửa hàng. Admin có thể đổi tên cửa hàng và đặt ngưỡng giá trị cao cho set bằng VND. Ngưỡng để trống đến khi Admin cấu hình. Các module nghiệp vụ và sao lưu local sẽ được triển khai tiếp.
+Đã triển khai giao diện trạng thái, migration SQLite, đăng nhập Admin, cài đặt cửa hàng và sao lưu SQLite thủ công. Admin có thể đổi tên cửa hàng và đặt ngưỡng giá trị cao cho set bằng VND. Ngưỡng để trống đến khi Admin cấu hình.
+
+## Sao lưu và phục hồi SQLite
+
+Sau khi đăng nhập, chọn **Tải bản sao lưu SQLite** trong **Cài đặt cửa hàng**. Có thể tạo bản sao vào thư mục `data/backups` bằng lệnh dưới đây.
+
+```powershell
+.\.venv\Scripts\python.exe -m backend.backup create
+```
+
+Gói ZIP chứa SQLite và manifest kiểm tra toàn vẹn. Giữ gói sao lưu trong thư mục riêng tư vì có dữ liệu cửa hàng và thông tin xác thực Admin. Các phiên đăng nhập bị loại khỏi bản sao. Để phục hồi, chọn một đường dẫn SQLite mới rồi trỏ `JUNE_DB_PATH` vào tệp đó khi chạy migration và khởi động ứng dụng.
+
+```powershell
+.\.venv\Scripts\python.exe -m backend.backup restore '.\data\backups\june-backup.zip' --output '.\data\restored.sqlite3'
+$env:JUNE_DB_PATH = 'data/restored.sqlite3'
+.\.venv\Scripts\python.exe -m alembic -c backend/alembic.ini upgrade head
+```
