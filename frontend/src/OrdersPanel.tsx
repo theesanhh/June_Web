@@ -332,7 +332,7 @@ function DraftEditor({ draft, onSaved, onClose, onDiscarded }: {
   )
 }
 
-export default function OrdersPanel() {
+export default function OrdersPanel({ openDraft = false }: { openDraft?: boolean }) {
   const [page, setPage] = useState<OrderPage | null>(null)
   const [offset, setOffset] = useState(0)
   const [view, setView] = useState<{ mode: 'closed' | 'loading' } | { mode: 'open'; order: Order | null }>({ mode: 'closed' })
@@ -342,6 +342,18 @@ export default function OrdersPanel() {
   const [trash, setTrash] = useState<TrashItem[] | null>(null)
   const [restoring, setRestoring] = useState(false)
   const [exportStatus, setExportStatus] = useState('all')
+
+  useEffect(() => {
+    if (!openDraft) return
+    const controller = new AbortController()
+    setView({ mode: 'loading' })
+    request<Order | null>('/api/orders/draft', { signal: controller.signal }).then((draft) => {
+      if (!controller.signal.aborted) setView({ mode: 'open', order: draft })
+    }).catch((failure: Error) => {
+      if (!controller.signal.aborted) { setError(failure.message); setView({ mode: 'closed' }) }
+    })
+    return () => controller.abort()
+  }, [openDraft])
 
   useEffect(() => {
     const controller = new AbortController()

@@ -54,6 +54,16 @@ th, td { padding: .65rem; border-bottom: 1px solid var(--border); text-align: le
 .image-results { display: grid; gap: .5rem; padding: 0; }
 .image-results li { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
 .image-results img { width: 3rem; height: 3rem; object-fit: contain; border: 1px solid var(--border); border-radius: .35rem; }
+.dashboard-header { justify-content: space-between; }
+.dashboard-header h2 { margin-bottom: 0; }
+.primary-button { background: #562997; color: white; border-color: #562997; }
+.primary-button:hover:not(:disabled) { background: #472078; }
+.dashboard-metrics, .dashboard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: .75rem; margin-top: 1rem; }
+.dashboard-metrics > div, .dashboard-card { border: 1px solid var(--border); border-radius: .65rem; padding: 1rem; }
+.dashboard-metrics > div { display: grid; }
+.dashboard-metrics dd { font-size: 1.3rem; }
+.dashboard-card h3 { margin: 0; font-size: 1rem; }
+.workspace-detail li.actions + li.actions { margin-top: .5rem; }
 @media print {
   body:has(.picking-slip) * { visibility: hidden; }
   body .picking-slip, body .picking-slip * { visibility: visible; color: black; }

@@ -397,6 +397,11 @@ def test_shipping_quote_split_discount_and_ready_quantity(client: TestClient):
     assert client.post(settle, json={**payout, 'request_id': str(uuid4()), 'confirm_difference': True}).status_code == 409
     after = client.get('/api/finance/summary').json()
     assert after['merchandise_revenue'] == 330_000 and after['cash_in'] == 490_000 and after['pending_cod'] == 0
+    total = client.get('/api/dashboard').json()
+    assert total['work']['delivered'] == 2 and total['money']['merchandise_revenue'] == 330_000
+    assert total['products'][0]['units'] == 3 and total['customers'][0]['id'] == customer['id']
+    assert client.delete(SESSION).status_code == 204
+    assert client.get('/api/dashboard').status_code == 401
 
 
 def test_inspected_stock_reduces_procurement_and_prevents_overallocation(client: TestClient):

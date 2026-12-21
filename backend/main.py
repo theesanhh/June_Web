@@ -18,6 +18,7 @@ from backend.bom import router as bom_router
 from backend.cancellations import router as cancellations_router
 from backend.catalog import router as catalog_router
 from backend.customers import router as customers_router
+from backend.dashboard import router as dashboard_router
 from backend.database import ROOT, database_path, open_database
 from backend.excel_import_preview import router as import_preview_router
 from backend.excel_reports import router as reports_router
@@ -95,6 +96,7 @@ def create_app(db_path: Path | None = None, dist_dir: Path | None = None) -> Fas
     app.include_router(transport_router)
     app.include_router(bom_router)
     app.include_router(finance_router)
+    app.include_router(dashboard_router)
     app.include_router(inventory_router)
     app.include_router(cancellations_router)
     app.include_router(product_images_router)

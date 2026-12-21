@@ -47,6 +47,8 @@ Khi sửa giao diện, giữ FastAPI chạy và mở PowerShell thứ hai trong 
 
 Đã triển khai giao diện trạng thái, migration SQLite, đăng nhập Admin, cài đặt cửa hàng và sao lưu SQLite thủ công. Admin có thể đổi tên cửa hàng và đặt ngưỡng giá trị cao cho set bằng VND. Ngưỡng để trống đến khi Admin cấu hình.
 
+Trang **Tổng quan** hiển thị bảy ngày gần nhất, số lần giao và bom đã xác nhận, các việc đang chờ và xếp hạng theo số món đã giao. Nút **Thêm đơn hàng mới** mở bản nháp đang có. Admin có thể đổi thứ tự và ẩn từng mục trong trình duyệt đang dùng.
+
 Mục **Khách hàng** hỗ trợ tạo và tìm hồ sơ, cập nhật Instagram, lưu nhiều địa chỉ giao hàng và xem lịch sử. Khi hai hồ sơ có cùng số điện thoại người mua, Admin có thể xác nhận liên kết để xem chung địa chỉ và lịch sử, rồi tách lại khi cần.
 
 Trong form địa chỉ, có thể dán văn bản chứa người nhận, số điện thoại và địa chỉ để điền gợi ý. Admin xem lại trước khi lưu. Luồng dán văn bản dùng được với nội dung sao chép từ hội thoại và các trường có nhãn.

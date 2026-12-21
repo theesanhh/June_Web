@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import AdminPanel from './AdminPanel'
 import CatalogPanel from './CatalogPanel'
 import CustomersPanel from './CustomersPanel'
+import DashboardPanel from './DashboardPanel'
 import FinancePanel from './FinancePanel'
 import InventoryPanel from './InventoryPanel'
 import OrdersPanel from './OrdersPanel'
@@ -30,7 +31,8 @@ function readShopName(data: unknown): string {
 function App() {
   const [connection, setConnection] = useState<Connection>({ state: 'checking' })
   const [attempt, setAttempt] = useState(0)
-  const [section, setSection] = useState<'orders' | 'customers' | 'catalog' | 'procurement' | 'inventory' | 'shipping' | 'finance' | 'settings'>('orders')
+  const [section, setSection] = useState<'dashboard' | 'orders' | 'customers' | 'catalog' | 'procurement' | 'inventory' | 'shipping' | 'finance' | 'settings'>('dashboard')
+  const [openDraft, setOpenDraft] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -82,7 +84,8 @@ function App() {
         <h1>Quản trị cửa hàng</h1>
         <AdminPanel>
           <nav className="workspace-nav actions" aria-label="Quản lý cửa hàng">
-            <button type="button" aria-pressed={section === 'orders'} onClick={() => setSection('orders')}>Đơn hàng</button>
+            <button type="button" aria-pressed={section === 'dashboard'} onClick={() => setSection('dashboard')}>Tổng quan</button>
+            <button type="button" aria-pressed={section === 'orders'} onClick={() => { setOpenDraft(false); setSection('orders') }}>Đơn hàng</button>
             <button type="button" aria-pressed={section === 'customers'} onClick={() => setSection('customers')}>Khách hàng</button>
             <button type="button" aria-pressed={section === 'catalog'} onClick={() => setSection('catalog')}>Sản phẩm</button>
             <button type="button" aria-pressed={section === 'procurement'} onClick={() => setSection('procurement')}>Hàng cần đặt</button>
@@ -91,7 +94,8 @@ function App() {
             <button type="button" aria-pressed={section === 'finance'} onClick={() => setSection('finance')}>Tài chính</button>
             <button type="button" aria-pressed={section === 'settings'} onClick={() => setSection('settings')}>Cài đặt</button>
           </nav>
-          {section === 'orders' && <OrdersPanel />}
+          {section === 'dashboard' && <DashboardPanel onNewOrder={() => { setOpenDraft(true); setSection('orders') }} />}
+          {section === 'orders' && <OrdersPanel openDraft={openDraft} />}
           {section === 'customers' && <CustomersPanel />}
           {section === 'catalog' && <CatalogPanel />}
           {section === 'procurement' && <ProcurementPanel />}
