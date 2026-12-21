@@ -130,6 +130,8 @@ export default function ShippingPanel() {
   const [message, setMessage] = useState('')
   const [reload, setReload] = useState(0)
   const [previous, setPrevious] = useState<{ payload: string; key: string } | null>(null)
+  const [exportIds, setExportIds] = useState<number[]>([])
+  const [exportRetry, setExportRetry] = useState<{ ids: string; key: string } | null>(null)
   const chosen = (ready ?? []).filter((item) => selection[item.id] > 0)
   const buyers = new Set(chosen.map((item) => item.primary_customer_id))
   const buyerId = buyers.size === 1 ? chosen[0].primary_customer_id : null
@@ -205,6 +207,42 @@ export default function ShippingPanel() {
     }
   }
 
+  async function exportExcel() {
+    const ids = JSON.stringify([...exportIds].sort((left, right) => left - right))
+    const key = exportRetry?.ids === ids ? exportRetry.key : crypto.randomUUID()
+    setExportRetry({ ids, key })
+    setPending(true)
+    setMessage('')
+    const send = (confirm: boolean) => fetch('/api/reports/shipments.xlsx', post({ request_id: key,
+      shipment_ids: exportIds, confirm_reexport: confirm }))
+    try {
+      let response = await send(false)
+      if (response.status === 409) {
+        const body = await response.json()
+        if (body.detail?.code !== 'reexport_required') throw new Error(body.detail || 'Không thể xuất Excel.')
+        if (!window.confirm(`Lần giao ${body.detail.shipment_ids.map((id: number) => `#${id}`).join(', ')} đã xuất Excel. Xác nhận xuất lại?`)) return
+        response = await send(true)
+      }
+      if (!response.ok) {
+        const body = await response.json()
+        throw new Error(typeof body.detail === 'string' ? body.detail : 'Không thể xuất Excel lần giao.')
+      }
+      const url = URL.createObjectURL(await response.blob())
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'june-lan-giao-noi-bo.xlsx'
+      link.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 5000)
+      setExportIds([])
+      setExportRetry(null)
+      setMessage('Đã xuất Excel lần giao nội bộ.')
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Không thể xuất Excel.')
+    } finally {
+      setPending(false)
+    }
+  }
+
   return (
     <section className="panel workspace-panel" aria-labelledby="shipping-title">
       <h2 id="shipping-title">Soạn hàng và đóng gói</h2>
@@ -244,10 +282,15 @@ export default function ShippingPanel() {
       </form>}
       <div className="workspace-detail">
         <h3>Lần giao</h3>
+        {shipments && shipments.items.length > 0 && <button type="button" disabled={!exportIds.length || pending}
+          onClick={() => void exportExcel()}>Xuất Excel nội bộ{exportIds.length > 0 && ` (${exportIds.length})`}</button>}
         {shipments?.items.length === 0 && <p>Chưa tạo lần giao.</p>}
         {shipments && shipments.items.length > 0 && <div className="table-scroll"><table>
-          <thead><tr><th>Lần giao</th><th>Người nhận</th><th>Trạng thái</th><th>COD</th></tr></thead>
+          <thead><tr><th>Chọn xuất</th><th>Lần giao</th><th>Người nhận</th><th>Trạng thái</th><th>COD</th></tr></thead>
           <tbody>{shipments.items.map((item) => <tr key={item.id}>
+            <td><input type="checkbox" aria-label={`Xuất lần giao ${item.id}`} checked={exportIds.includes(item.id)}
+              disabled={pending || item.status === 'picking'} onChange={(event) => setExportIds(event.target.checked
+                ? [...exportIds, item.id] : exportIds.filter((id) => id !== item.id))} /></td>
             <td><button type="button" className="text-button" disabled={pending} onClick={() => void open(item.id)}>#{item.id}</button></td>
             <td>{item.recipient_name}</td><td>{statusLabels[item.status]}</td><td>{vnd.format(item.cod)}</td>
           </tr>)}</tbody>

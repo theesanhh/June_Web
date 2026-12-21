@@ -368,11 +368,24 @@ def test_shipping_quote_split_discount_and_ready_quantity(client: TestClient):
     quote = client.post(f'{path}/quote', json={'items': [{'order_item_id': item, 'quantity': 2}]}).json()
     assert quote['order_discount'] == 10_000 and quote['deposit_previously_applied']
     assert quote['shipping_fee'] == 18_000 and not quote['freeship_eligible']
+    export_path = '/api/reports/shipments.xlsx'
+    export_request = {'request_id': str(uuid4()), 'shipment_ids': [shipment_id]}
+    assert client.post(export_path, json=export_request).status_code == 409
     assert client.post(f'{path}/{shipment_id}/pack').json()['status'] == 'packed'
+    assert client.post(export_path, json=export_request).status_code == 409
 
     handover = {'carrier': 'Hãng thử', 'tracking_code': 'TRACK-01'}
     assert client.post(f'{path}/{shipment_id}/dispatch', json=handover).status_code == 409
     assert client.post(f'{path}/{shipment_id}/service-completed').json()['service_pending'] is False
+    exported = client.post(export_path, json=export_request)
+    assert exported.status_code == 200
+    with closing(load_workbook(BytesIO(exported.content), read_only=True)) as book:
+        assert book['Lần giao nội bộ']['A2'].value == shipment_id
+        assert book['Lần giao nội bộ']['C2'].value == '+84912345678'
+    assert client.post(export_path, json=export_request).status_code == 200
+    reexport = {**export_request, 'request_id': str(uuid4())}
+    assert client.post(export_path, json=reexport).json()['detail']['code'] == 'reexport_required'
+    assert client.post(export_path, json={**reexport, 'confirm_reexport': True}).status_code == 200
     assert client.post(f'{path}/{shipment_id}/dispatch', json=handover).json()['status'] == 'dispatched'
     assert client.post(f'{path}/{shipment_id}/delivered').json()['status'] == 'delivered'
     assert client.get(f'/api/orders/{order_id}').json()['status'] == 'confirmed'
