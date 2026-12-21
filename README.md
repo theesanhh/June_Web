@@ -69,15 +69,15 @@ Admin có thể hủy toàn bộ đơn đã chốt trước khi tạo lần giao
 
 Đơn nháp đưa vào thùng rác có thể được khôi phục trong 30 ngày nếu chỗ bản nháp đang trống. Hệ thống dọn bản nháp hết hạn khi có thao tác lưu, bỏ hoặc khôi phục bản nháp tiếp theo.
 
-## Sao lưu và phục hồi SQLite
+## Sao lưu và phục hồi dữ liệu local
 
-Sau khi đăng nhập, chọn **Tải bản sao lưu SQLite** trong **Cài đặt cửa hàng**. Có thể tạo bản sao vào thư mục `data/backups` bằng lệnh dưới đây.
+Sau khi đăng nhập, chọn **Tải bản sao lưu dữ liệu và ảnh** trong **Cài đặt cửa hàng**. Có thể tạo bản sao vào thư mục `data/backups` bằng lệnh dưới đây.
 
 ```powershell
 .\.venv\Scripts\python.exe -m backend.backup create
 ```
 
-Gói ZIP chứa SQLite và manifest kiểm tra toàn vẹn. Giữ gói sao lưu trong thư mục riêng tư vì có dữ liệu cửa hàng và thông tin xác thực Admin. Các phiên đăng nhập bị loại khỏi bản sao. Để phục hồi, chọn một đường dẫn SQLite mới rồi trỏ `JUNE_DB_PATH` vào tệp đó khi chạy migration và khởi động ứng dụng.
+Gói ZIP chứa SQLite, ảnh catalog và manifest kiểm tra toàn vẹn từng tệp. Giữ gói sao lưu trong thư mục riêng tư vì có dữ liệu cửa hàng và thông tin xác thực Admin. Các phiên đăng nhập bị loại khỏi bản sao. Để phục hồi, chọn một đường dẫn SQLite mới rồi trỏ `JUNE_DB_PATH` vào tệp đó khi chạy migration và khởi động ứng dụng. Ảnh được phục hồi vào thư mục dữ liệu cạnh SQLite.
 
 ```powershell
 .\.venv\Scripts\python.exe -m backend.backup restore '.\data\backups\june-backup.zip' --output '.\data\restored.sqlite3'

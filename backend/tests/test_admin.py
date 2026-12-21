@@ -459,7 +459,7 @@ def test_draft_trash_restore_and_retention(client: TestClient):
         assert conn.execute(text('SELECT COUNT(*) FROM orders')).scalar_one() == 1
 
 
-def test_product_images_are_normalized_deduplicated_and_private(client: TestClient):
+def test_product_images_are_normalized_deduplicated_and_private(client: TestClient, tmp_path: Path):
     set_admin_password(client.app.state.engine, PASSWORD)
     assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
     product = client.post('/api/products', json={'sku': 'IMG-01', 'name': 'Ảnh thử', 'sale_price': 100_000}).json()
@@ -479,5 +479,14 @@ def test_product_images_are_normalized_deduplicated_and_private(client: TestClie
     assert image.status_code == 200 and image.headers['Content-Type'] == 'image/webp'
     with Image.open(BytesIO(image.content)) as thumbnail:
         assert thumbnail.size == (360, 270)
+    backup = client.get('/api/backup')
+    assert backup.status_code == 200
+    archive = tmp_path / 'photos.zip'
+    archive.write_bytes(backup.content)
+    restored = tmp_path / 'product-photo-restore.sqlite3'
+    restore_backup(archive, restored)
+    with TestClient(create_app(db_path=restored), base_url=BASE_URL) as restored_client:
+        assert restored_client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+        assert restored_client.get(path).content == image.content
     assert client.delete(SESSION).status_code == 204
     assert client.get(path).status_code == 401
