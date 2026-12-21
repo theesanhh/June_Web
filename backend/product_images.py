@@ -14,6 +14,7 @@ from sqlalchemy.engine import Engine
 
 from backend.auth import AdminDatabase, NO_CACHE
 from backend.catalog import find_product
+from backend.image_fingerprints import visual_fingerprint
 
 router = APIRouter(prefix='/api/products/{product_id}/images', tags=['catalog'])
 MAX_UPLOAD = 12 * 1024 * 1024
@@ -76,9 +77,11 @@ def store_image(engine: Engine, root: Path, product_id: int, content: bytes) -> 
         write_photo(photo_path(root, digest, False), normal)
         write_photo(photo_path(root, digest, True), thumb)
         conn.execute(text('''
-            INSERT INTO product_images (product_id, digest, width, height, created_at)
-            VALUES (:product, :digest, :width, :height, :time) ON CONFLICT(product_id, digest) DO NOTHING
-        '''), {'product': product_id, 'digest': digest, 'width': width, 'height': height, 'time': int(time.time())})
+            INSERT INTO product_images (product_id, digest, width, height, created_at, visual_fingerprint)
+            VALUES (:product, :digest, :width, :height, :time, :fingerprint)
+            ON CONFLICT(product_id, digest) DO UPDATE SET visual_fingerprint = excluded.visual_fingerprint
+        '''), {'product': product_id, 'digest': digest, 'width': width, 'height': height, 'time': int(time.time()),
+               'fingerprint': visual_fingerprint(normal)})
         return dict(conn.execute(text('''
             SELECT id, width, height FROM product_images WHERE product_id = :product AND digest = :digest
         '''), {'product': product_id, 'digest': digest}).mappings().one())
@@ -92,16 +95,21 @@ def list_images(product_id: int, engine: AdminDatabase):
                             {'id': product_id}).mappings().all()
 
 
-@router.post('', status_code=201)
-async def upload_image(product_id: int, request: Request, engine: AdminDatabase):
+async def image_body(request: Request) -> bytes:
     content = bytearray()
     async for chunk in request.stream():
         if len(content) + len(chunk) > MAX_UPLOAD:
             raise HTTPException(status_code=413, detail='Ảnh sản phẩm phải dưới 12 MB.')
         content.extend(chunk)
+    return bytes(content)
+
+
+@router.post('', status_code=201)
+async def upload_image(product_id: int, request: Request, engine: AdminDatabase):
+    content = await image_body(request)
     root = media_root(request.app.state.db_path)
     try:
-        return await run_in_threadpool(store_image, engine, root, product_id, bytes(content))
+        return await run_in_threadpool(store_image, engine, root, product_id, content)
     except OSError as error:
         raise HTTPException(status_code=503, detail='Không thể lưu ảnh vào thư mục dữ liệu local.') from error
 

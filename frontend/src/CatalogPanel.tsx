@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import ProductImages from './ProductImages'
+import ProductImageSearch from './ProductImageSearch'
 import ProductSetPanel from './ProductSetPanel'
 import VariantsPanel from './VariantsPanel'
 import { productsRequest, vnd } from './catalogClient'
@@ -130,6 +131,7 @@ export default function CatalogPanel() {
         </form>
         <button type="button" onClick={() => show('new')}>Thêm sản phẩm</button>
       </div>
+      <ProductImageSearch onSelect={(product) => show(product.id)} />
       {error && <p className="form-error" role="alert">{error}</p>}
       {page && !page.items.length && <p>Không tìm thấy sản phẩm.</p>}
       {page && page.items.length > 0 && (

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import ProductImageSearch from './ProductImageSearch'
 import { productsRequest, vnd } from './catalogClient'
 
 type CustomerOption = { id: number; name: string; instagram: string | null }
@@ -256,6 +257,11 @@ function DraftEditor({ draft, onSaved, onClose, onDiscarded }: {
     <div className="workspace-detail">
       <h3>{draft ? `Đơn nháp #${draft.id}` : 'Thêm đơn hàng mới'}</h3>
       {error && <p className="form-error" role="alert">{error}</p>}
+      <ProductImageSearch activeOnly onSelect={(product) => {
+        setProducts((items) => [product, ...items.filter((item) => item.id !== product.id)])
+        setProductQuery(product.sku)
+        if (product.id !== productId) { setProductId(product.id); setVariantId(0); setVariants(null) }
+      }} />
       <form className="stacked-form" onSubmit={save}>
         <div className="form-grid">
           <label>Tìm khách hàng<input value={customerQuery} maxLength={200} onChange={(event) => setCustomerQuery(event.target.value)} /></label>

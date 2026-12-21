@@ -51,6 +51,9 @@ th, td { padding: .65rem; border-bottom: 1px solid var(--border); text-align: le
 .product-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: .8rem; margin-block: .75rem; }
 .product-gallery a { display: block; }
 .product-gallery img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; border: 1px solid var(--border); border-radius: .5rem; }
+.image-results { display: grid; gap: .5rem; padding: 0; }
+.image-results li { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
+.image-results img { width: 3rem; height: 3rem; object-fit: contain; border: 1px solid var(--border); border-radius: .35rem; }
 @media print {
   body:has(.picking-slip) * { visibility: hidden; }
   body .picking-slip, body .picking-slip * { visibility: visible; color: black; }

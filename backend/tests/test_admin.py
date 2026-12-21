@@ -474,6 +474,10 @@ def test_product_images_are_normalized_deduplicated_and_private(client: TestClie
     assert photo['width'] == 640 and photo['height'] == 480
     assert client.post(endpoint, content=content).json()['id'] == photo['id']
     assert len(client.get(endpoint).json()) == 1
+    matches = client.post('/api/products/image-search?active_only=true', content=content).json()
+    assert len(matches) == 1 and matches[0]['id'] == product['id'] and matches[0]['exact']
+    assert client.put(f"/api/products/{product['id']}", json={**product, 'active': False}).status_code == 200
+    assert client.post('/api/products/image-search?active_only=true', content=content).json() == []
     path = f"{endpoint}/{photo['id']}?thumbnail=true"
     image = client.get(path)
     assert image.status_code == 200 and image.headers['Content-Type'] == 'image/webp'

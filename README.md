@@ -53,6 +53,8 @@ Một sản phẩm có thể cấu hình thành set, với cách đặt nguyên 
 
 Catalog nhận ảnh JPEG, PNG và WebP. Ảnh được chuẩn hóa sang WebP và lưu cạnh tệp SQLite trong thư mục có hậu tố `-media`. Ảnh trùng nội dung sau chuẩn hóa được dùng lại trong cùng hồ sơ sản phẩm.
 
+Tìm ảnh trong catalog và khi nhập đơn hỗ trợ so khớp ảnh đã lưu cũng như gợi ý gần giống từ hình dạng và màu sắc. Admin chọn sản phẩm từ kết quả. Mức nhận diện ảnh chụp màn hình, ảnh cắt và ảnh ghép cần đánh giá khi bổ sung mô hình CLIP.
+
 Mục **Đơn hàng** cho phép lưu một bản nháp, nhập giá và giảm giá theo dòng hoặc toàn đơn, rồi chốt và xác nhận cọc thực nhận. Có thể chốt trước khi có địa chỉ. Giá, biến thể và cấu hình set được chụp lại trên dòng đơn khi lưu nháp để giữ nguyên dữ liệu của đơn đã chốt. Tiền nhận bổ sung được ghi theo từng ngày giao dịch và cộng vào tổng thực nhận của đơn gốc.
 
 Mục **Hàng cần đặt** tổng hợp số lượng còn thiếu từ đơn đã chốt. Admin chọn số lượng theo từng dòng nhu cầu trong mỗi đợt đặt. Set được tính nguyên set hoặc theo thành phần tùy cấu hình lưu lúc nhập đơn.
