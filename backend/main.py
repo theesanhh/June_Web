@@ -36,6 +36,7 @@ from backend.receiving import router as receiving_router
 from backend.recipient_ocr import router as recipient_ocr_router
 from backend.recipient_text import router as recipient_text_router
 from backend.settings import router as settings_router
+from backend.set_shipping import router as set_shipping_router
 from backend.shipment_exports import router as shipment_exports_router
 from backend.shipping import router as shipping_router
 from backend.supplier_shortages import router as supplier_shortages_router
@@ -102,6 +103,7 @@ def create_app(db_path: Path | None = None, dist_dir: Path | None = None) -> Fas
     app.include_router(surplus_purchases_router)
     app.include_router(receiving_router)
     app.include_router(shipping_router)
+    app.include_router(set_shipping_router)
     app.include_router(transport_router)
     app.include_router(bom_router)
     app.include_router(finance_router)

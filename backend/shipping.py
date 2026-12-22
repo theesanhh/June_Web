@@ -39,9 +39,7 @@ class QuoteInput(BaseModel):
         return self
 
 
-class ShipmentInput(QuoteInput):
-    request_id: UUID
-    expected_cod: Amount
+class ShipmentRecipient(BaseModel):
     recipient_name: Name
     recipient_phone: Phone
     address: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
@@ -58,6 +56,11 @@ class ShipmentInput(QuoteInput):
     @classmethod
     def recipient_phone_number(cls, value: str) -> str:
         return normalize_phone(value)
+
+
+class ShipmentInput(QuoteInput, ShipmentRecipient):
+    request_id: UUID
+    expected_cod: Amount
 
 
 def ready_quantity(snapshot: dict, received: dict[tuple[int, int], int]) -> int:
@@ -85,6 +88,7 @@ def fulfillment_lines(conn: Connection) -> list[dict]:
     for row in received_rows:
         received[row['order_item_id']][(row['purchase_position'], row['received_position'])] = row['good']
     reserved = dict(conn.execute(text('SELECT order_item_id, SUM(quantity) FROM shipment_items GROUP BY order_item_id')).tuples().all())
+    component_started = set(conn.execute(text('SELECT DISTINCT order_item_id FROM shipment_item_parts')).scalars().all())
     stock = reserved_stock(conn)
     result = []
     for row in lines:
@@ -92,8 +96,9 @@ def fulfillment_lines(conn: Connection) -> list[dict]:
         shipped = reserved.get(row['id'], 0)
         active_quantity = row['quantity'] - row['cancelled_quantity']
         ready = min(active_quantity, ready_quantity(snapshot, received[row['id']]) + stock.get(row['id'], 0))
+        partial = row['id'] in component_started
         result.append(dict(row) | {'product_snapshot': snapshot, 'reserved': shipped, 'ready': max(ready - shipped, 0),
-                                   'quantity': active_quantity})
+                                   'quantity': active_quantity, 'partial_components': partial})
     return result
 
 
@@ -107,7 +112,7 @@ def quote_shipment(conn: Connection, payload: QuoteInput) -> tuple[dict, list[di
     goods = line_discount = freeship_units = 0
     for selection in payload.items:
         line = by_id.get(selection.order_item_id)
-        if line is None or selection.quantity > line['ready']:
+        if line is None or line['partial_components'] or selection.quantity > line['ready']:
             raise HTTPException(status_code=409, detail='Số lượng giao vượt hàng tốt đã kiểm và chưa được soạn.')
         count = selection.quantity
         buyer_ids.add(line['primary_customer_id'])
@@ -125,10 +130,11 @@ def quote_shipment(conn: Connection, payload: QuoteInput) -> tuple[dict, list[di
         raise HTTPException(status_code=422, detail='Chỉ gộp đơn thuộc cùng một khách hàng.')
 
     relevant = [line for line in all_lines if line['order_id'] in order_amounts]
-    previously_split_orders = {line['order_id'] for line in relevant if line['reserved']}
+    previously_split_orders = {line['order_id'] for line in relevant if line['reserved'] or line['partial_components']}
     first_partial = any(line['order_id'] not in previously_split_orders
                         and included.get(line['id'], {}).get('quantity', 0) < line['quantity'] for line in relevant)
-    split = any(line['reserved'] or included.get(line['id'], {}).get('quantity', 0) < line['quantity'] for line in relevant)
+    split = any(line['reserved'] or line['partial_components'] or included.get(line['id'], {}).get('quantity', 0) < line['quantity']
+                for line in relevant)
     if first_partial and not payload.customer_requested_split:
         raise HTTPException(status_code=422, detail='Xác nhận khách yêu cầu giao trước khi tách đơn.')
 
@@ -149,7 +155,7 @@ def quote_shipment(conn: Connection, payload: QuoteInput) -> tuple[dict, list[di
 
     already_applied = conn.execute(text('''
         SELECT 1 FROM shipments WHERE json_extract(amounts, '$.deposit_applied') > 0
-        AND id IN (SELECT s.shipment_id FROM shipment_items s JOIN order_items i ON i.id = s.order_item_id
+        AND id IN (SELECT s.shipment_id FROM shipment_order_items s JOIN order_items i ON i.id = s.order_item_id
                      WHERE i.order_id IN (SELECT value FROM json_each(:orders)))
         LIMIT 1
     '''), {'orders': json.dumps(list(order_amounts))}).scalar()
@@ -182,8 +188,19 @@ def shipment_detail(conn: Connection, shipment_id: int) -> dict:
         FROM shipment_items s JOIN order_items i ON i.id = s.order_item_id
         WHERE s.shipment_id = :id ORDER BY i.order_id, i.id
     '''), {'id': shipment_id}).mappings().all()
+    parts = conn.execute(text('''
+        SELECT p.order_item_id, p.component_position, p.quantity, p.goods_value, p.line_discount, i.order_id, i.product_snapshot, i.notes
+        FROM shipment_item_parts p JOIN order_items i ON i.id = p.order_item_id
+        WHERE p.shipment_id = :id ORDER BY p.order_item_id, p.component_position
+    '''), {'id': shipment_id}).mappings().all()
+    contents = [dict(item) | {'product_snapshot': json.loads(item['product_snapshot'])} for item in items]
+    for row in parts:
+        parent = json.loads(row['product_snapshot'])
+        part = parent['set']['components'][row['component_position']]
+        snapshot = {'sku': part['sku'], 'name': part['name'], 'attributes': [part[key] for key in ('color', 'size', 'style') if part[key]]}
+        contents.append(dict(row) | {'product_snapshot': snapshot, 'parent_set': parent['name']})
     buyers = conn.execute(text('''
-        SELECT DISTINCT c.id, c.name, c.instagram FROM shipment_items s JOIN order_items i ON i.id = s.order_item_id
+        SELECT DISTINCT c.id, c.name, c.instagram FROM shipment_order_items s JOIN order_items i ON i.id = s.order_item_id
         JOIN orders o ON o.id = i.order_id JOIN customers c ON c.id = o.customer_id WHERE s.shipment_id = :id ORDER BY c.id
     '''), {'id': shipment_id}).mappings().all()
     bom = conn.execute(text('''
@@ -191,13 +208,13 @@ def shipment_detail(conn: Connection, shipment_id: int) -> dict:
     '''), {'id': shipment_id}).mappings().one_or_none()
     return dict(saved) | {'service_pending': bool(saved['service_pending']), 'amounts': json.loads(saved['amounts']),
                           'buyers': buyers, 'bom': dict(bom) | {'counted': bool(bom['counted'])} if bom else None,
-                          'items': [dict(item) | {'product_snapshot': json.loads(item['product_snapshot'])} for item in items]}
+                          'items': contents}
 
 
 @router.get('/ready')
 def list_ready(engine: AdminDatabase):
     with engine.connect() as conn:
-        return [line for line in fulfillment_lines(conn) if line['ready']]
+        return [line for line in fulfillment_lines(conn) if line['ready'] and not line['partial_components']]
 
 
 @router.post('/quote')

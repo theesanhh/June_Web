@@ -40,7 +40,7 @@ def cancel_order(order_id: int, payload: CancellationInput, engine: AdminDatabas
         if order['status'] != 'confirmed' or order['version'] != payload.version:
             raise HTTPException(status_code=409, detail='Đơn đã thay đổi hoặc không thể hủy ở trạng thái hiện tại.')
         if conn.execute(text('''
-            SELECT 1 FROM shipment_items s JOIN order_items i ON i.id = s.order_item_id WHERE i.order_id = :id LIMIT 1
+            SELECT 1 FROM shipment_order_items s JOIN order_items i ON i.id = s.order_item_id WHERE i.order_id = :id LIMIT 1
         '''), {'id': order_id}).scalar():
             raise HTTPException(status_code=409, detail='Đơn đã có lần giao. Hãy xử lý qua luồng giao hoặc hàng hoàn.')
         had_purchases = bool(conn.execute(text('''

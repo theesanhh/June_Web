@@ -52,7 +52,7 @@ def locked_quantities(conn: Connection, order: dict) -> dict[int, int]:
 
 def has_shipment(conn: Connection, order_id: int) -> bool:
     return conn.execute(text('''
-        SELECT 1 FROM shipment_items s JOIN order_items i ON i.id = s.order_item_id WHERE i.order_id = :id LIMIT 1
+        SELECT 1 FROM shipment_order_items s JOIN order_items i ON i.id = s.order_item_id WHERE i.order_id = :id LIMIT 1
     '''), {'id': order_id}).scalar() == 1
 
 

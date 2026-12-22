@@ -104,6 +104,12 @@ def receive_stock(payload: LotInput, engine: AdminDatabase):
                 JOIN order_items i ON i.id = s.order_item_id WHERE h.id = :returned_shipment_id AND h.status = 'returned'
                     AND i.product_id = :product_id AND i.variant_id IS :variant_id
             '''), values).scalar_one()
+            returned += conn.execute(text('''
+                SELECT COALESCE(SUM(p.quantity), 0) FROM shipment_item_parts p JOIN shipments h ON h.id = p.shipment_id
+                JOIN order_items i ON i.id = p.order_item_id WHERE h.id = :returned_shipment_id AND h.status = 'returned'
+                AND json_extract(i.product_snapshot, '$.set.components[' || p.component_position || '].product_id') = :product_id
+                AND json_extract(i.product_snapshot, '$.set.components[' || p.component_position || '].variant_id') IS :variant_id
+            '''), values).scalar_one()
             checked = conn.execute(text('''
                 SELECT COALESCE(SUM(quantity), 0) FROM stock_lots WHERE returned_shipment_id = :returned_shipment_id
                     AND product_id = :product_id AND variant_id IS :variant_id

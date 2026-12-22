@@ -782,3 +782,64 @@ def test_purchase_surplus_becomes_stock_only_after_inspection(client: TestClient
                                                'condition': 'damaged', 'resale_price': None}).json()['available'] == 0
     detail = client.get(f"/api/procurement/batches/{batch['id']}").json()
     assert detail['surplus'][0]['inspected'] == 3 and detail['surplus'][0]['remaining'] == 0
+
+
+def test_ship_set_component_then_apply_remaining_set_value(client: TestClient):
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    customer = client.post('/api/customers', json={'name': 'Khách giao trước áo'}).json()
+    kit, shirt, pants = [client.post('/api/products', json={'sku': sku, 'name': sku, 'sale_price': 600_000}).json()
+                         for sku in ('SET-SHIP', 'AO-SHIP', 'QUAN-SHIP')]
+    assert client.put(f"/api/products/{kit['id']}/set", json={'supplier_mode': 'whole', 'freeship_units': 1, 'components': [
+        {'product_id': shirt['id'], 'quantity': 1}, {'product_id': pants['id'], 'quantity': 1},
+    ]}).status_code == 200
+    draft = client.put('/api/orders/draft', json={'customer_id': customer['id'], 'order_discount': 20_000, 'items': [
+        {'product_id': kit['id'], 'quantity': 1, 'unit_price': 600_000, 'line_discount': 60_000},
+    ]}).json()
+    order = f"/api/orders/{draft['id']}"
+    assert client.post(f'{order}/confirm', json={'version': draft['version'], 'received_deposit': 0}).status_code == 200
+    item = draft['items'][0]['id']
+    batch = client.post('/api/procurement/batches', json={'request_id': str(uuid4()), 'allocations': [
+        {'order_item_id': item, 'component_position': -1, 'quantity': 1},
+    ]}).json()
+    receipt_path = f"/api/procurement/batches/{batch['id']}/receipts"
+    receipt = {'order_item_id': item, 'purchase_position': -1, 'received_position': 0, 'good': 1}
+    assert client.post(receipt_path, json={'request_id': str(uuid4()), 'lines': [receipt]}).status_code == 201
+    assert client.get('/api/shipments/ready').json() == []
+    parts = '/api/shipments/set-components'
+    assert [part['ready'] for part in client.get(f'{parts}/ready').json()[0]['parts']] == [1, 0]
+    first = {'order_item_id': item, 'component_position': 0, 'quantity': 1, 'goods_value': 350_000}
+    assert client.post(f'{parts}/quote', json=first).status_code == 422
+    first['customer_requested_split'] = True
+    quote = client.post(f'{parts}/quote', json=first).json()
+    assert (quote['goods'], quote['remaining_set_value'], quote['cod']) == (350_000, 250_000, 313_000)
+    recipient = {'recipient_name': 'Người nhận', 'recipient_phone': '0912345678', 'address': 'Địa chỉ thử'}
+    shipment = first | recipient | {'request_id': str(uuid4()), 'expected_goods': quote['goods'], 'expected_cod': quote['cod']}
+    response = client.post(parts, json=shipment)
+    assert response.status_code == 201
+    assert response.json()['items'][0]['product_snapshot']['sku'] == 'AO-SHIP'
+    first_id = response.json()['id']
+    assert client.post(parts, json=shipment).json()['id'] == first_id
+    assert client.post(f'{parts}/quote', json=first).status_code == 409
+    first_path = f'/api/shipments/{first_id}'
+    assert client.post(f'{first_path}/pack').status_code == 200
+    assert client.post(f'{first_path}/dispatch', json={'carrier': 'Hãng thử', 'tracking_code': 'SET-1'}).status_code == 200
+    assert client.post(f'{first_path}/delivered').status_code == 200
+    assert client.get(order).json()['status'] == 'confirmed'
+
+    assert client.post(receipt_path, json={'request_id': str(uuid4()), 'lines': [{**receipt, 'received_position': 1}]}).status_code == 201
+    assert client.get('/api/shipments/ready').json() == []
+    remaining = {'order_item_id': item, 'component_position': 1, 'quantity': 1}
+    assert client.post(f'{parts}/quote', json={**remaining, 'goods_value': 260_000}).status_code == 422
+    quote = client.post(f'{parts}/quote', json=remaining).json()
+    assert (quote['goods'], quote['remaining_set_value'], quote['cod']) == (250_000, 0, 243_000)
+    result = client.post(parts, json=remaining | recipient | {
+        'request_id': str(uuid4()), 'expected_goods': 250_000, 'expected_cod': 243_000,
+    })
+    assert result.status_code == 201
+    second_path = f"/api/shipments/{result.json()['id']}"
+    assert client.post(f'{second_path}/pack').status_code == 200
+    assert client.post(f'{second_path}/dispatch', json={'carrier': 'Hãng thử', 'tracking_code': 'SET-2'}).status_code == 200
+    assert client.post(f'{second_path}/delivered').status_code == 200
+    assert client.get(order).json()['status'] == 'completed'
+    assert client.get('/api/finance/summary').json()['merchandise_revenue'] == 520_000

@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 
 from backend.auth import AdminDatabase
 from backend.deposit_exemptions import renew_current_exemptions
+from backend.set_fulfillment import order_fully_delivered
 from backend.shipping import shipment_detail
 
 router = APIRouter(prefix='/api/shipments/{shipment_id}', tags=['transport'])
@@ -72,18 +73,14 @@ def delivered(shipment_id: int, engine: AdminDatabase):
         now = int(time.time())
         conn.execute(text("UPDATE shipments SET status = 'delivered', delivered_at = :now WHERE id = :id"),
                      {'id': shipment_id, 'now': now})
-        conn.execute(text('''
-            UPDATE orders SET status = 'completed', version = version + 1
-            WHERE status = 'confirmed' AND id IN (
-                SELECT i.order_id FROM order_items i JOIN shipment_items s ON s.order_item_id = i.id
-                WHERE s.shipment_id = :id
-            ) AND NOT EXISTS (
-                SELECT 1 FROM order_items i WHERE i.order_id = orders.id AND i.removed_at IS NULL AND i.quantity - i.cancelled_quantity > (
-                    SELECT COALESCE(SUM(s.quantity), 0) FROM shipment_items s
-                    JOIN shipments h ON h.id = s.shipment_id WHERE s.order_item_id = i.id AND h.status = 'delivered'
-                )
-            )
-        '''), {'id': shipment_id})
+        orders = conn.execute(text('''
+            SELECT DISTINCT i.order_id FROM shipment_order_items s JOIN order_items i ON i.id = s.order_item_id
+            WHERE s.shipment_id = :id
+        '''), {'id': shipment_id}).scalars().all()
+        completed = [{'id': order_id} for order_id in orders if order_fully_delivered(conn, order_id)]
+        if completed:
+            conn.execute(text("UPDATE orders SET status = 'completed', version = version + 1 WHERE id = :id AND status = 'confirmed'"),
+                         completed)
         renew_current_exemptions(conn, shipment_id, now)
         return shipment_detail(conn, shipment_id)
 

@@ -1,20 +1,21 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import SetShipmentsPanel from './SetShipmentsPanel'
 import { vnd } from './catalogClient'
 
 type Snapshot = { sku: string; name: string; attributes: string[] }
 type Ready = { id: number; order_id: number; primary_customer_id: number; customer_name: string;
   customer_instagram: string | null; ready: number; product_snapshot: Snapshot }
-type Amounts = { goods: number; line_discount: number; order_discount: number; shipping_fee: number; service_fee: number;
+export type Amounts = { goods: number; line_discount: number; order_discount: number; shipping_fee: number; service_fee: number;
   deposit_applied: number; cod: number; excess_deposit: number; deposit_exceeds_recorded: boolean;
   deposit_previously_applied: boolean; freeship_eligible: boolean; freeship_units: number; split: boolean }
 type ShipmentList = { id: number; status: string; recipient_name: string; cod: number }
-type Shipment = Omit<ShipmentList, 'cod'> & { recipient_phone: string; address: string; service_pending: boolean; amounts: Amounts;
+export type Shipment = Omit<ShipmentList, 'cod'> & { recipient_phone: string; address: string; service_pending: boolean; amounts: Amounts;
   carrier: string | null; tracking_code: string | null; failure_source: 'customer' | 'carrier' | 'other' | null;
   failure_notes: string | null;
   buyers: { id: number; name: string; instagram: string | null }[];
   bom: { customer_id: number; counted: boolean; notes: string } | null;
-  items: { order_item_id: number; order_id: number; quantity: number; product_snapshot: Snapshot; notes: string }[] }
+  items: { order_item_id: number; order_id: number; quantity: number; product_snapshot: Snapshot; notes: string; parent_set?: string }[] }
 type Address = { id: number; recipient_name: string; recipient_phone: string | null; address: string }
 
 const statusLabels: Record<string, string> = { picking: 'Soạn hàng', packed: 'Đã đóng gói', dispatched: 'Đang giao',
@@ -247,6 +248,8 @@ export default function ShippingPanel() {
     <section className="panel workspace-panel" aria-labelledby="shipping-title">
       <h2 id="shipping-title">Soạn hàng và đóng gói</h2>
       {message && <p role="status">{message}</p>}
+      <SetShipmentsPanel request={read} post={post} refresh={reload} renderQuote={(values) => <ShipmentAmounts values={values} />}
+        onSaved={(shipment) => { setDetail(shipment); setOffset(0); setReload((value) => value + 1) }} />
       {ready?.length === 0 && <p>Chưa có hàng đã kiểm tốt để soạn.</p>}
       {ready && ready.length > 0 && <form className="stacked-form" onSubmit={save} onChange={() => setQuote(null)}>
         <div className="table-scroll"><table>
@@ -304,7 +307,8 @@ export default function ShippingPanel() {
             <h4>Phiếu soạn hàng #{detail.id}</h4>
             <p>{detail.recipient_name} · {detail.recipient_phone}</p><p className="preserve-lines">{detail.address}</p>
             <ul>{detail.items.map((item) => <li key={item.order_item_id}>
-              #{item.order_id} · {productLabel(item.product_snapshot)} × {item.quantity}{item.notes && ` · ${item.notes}`}
+              #{item.order_id} · {productLabel(item.product_snapshot)} × {item.quantity}
+              {item.parent_set && ` · Thành phần của ${item.parent_set}`}{item.notes && ` · ${item.notes}`}
             </li>)}</ul>
           </div>
           <ShipmentAmounts values={detail.amounts} />

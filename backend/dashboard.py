@@ -16,14 +16,21 @@ def dashboard(engine: AuthDatabase):
     with engine.begin() as conn:
         conn.exec_driver_sql('BEGIN')
         products = conn.execute(text('''
-            SELECT p.id, p.sku, p.name, SUM(s.quantity) AS units FROM shipment_items s
-            JOIN shipments h ON h.id = s.shipment_id JOIN order_items i ON i.id = s.order_item_id
-            JOIN products p ON p.id = i.product_id
+            WITH quantities AS (
+                SELECT s.shipment_id, s.quantity, i.product_id FROM shipment_items s JOIN order_items i ON i.id = s.order_item_id
+                UNION ALL SELECT s.shipment_id, s.quantity,
+                    json_extract(i.product_snapshot, '$.set.components[' || s.component_position || '].product_id')
+                    FROM shipment_item_parts s JOIN order_items i ON i.id = s.order_item_id
+            ) SELECT p.id, p.sku, p.name, SUM(s.quantity) AS units FROM quantities s JOIN shipments h ON h.id = s.shipment_id
+            JOIN products p ON p.id = s.product_id
             WHERE h.status = 'delivered' AND h.delivered_at >= :start AND h.delivered_at < :next_day
             GROUP BY p.id ORDER BY units DESC, p.id LIMIT 5
         '''), period).mappings().all()
         customers = conn.execute(text('''
-            SELECT p.id, p.name, p.instagram, SUM(s.quantity) AS units FROM shipment_items s
+            WITH quantities AS (
+                SELECT shipment_id, order_item_id, quantity FROM shipment_items
+                UNION ALL SELECT shipment_id, order_item_id, quantity FROM shipment_item_parts
+            ) SELECT p.id, p.name, p.instagram, SUM(s.quantity) AS units FROM quantities s
             JOIN shipments h ON h.id = s.shipment_id JOIN order_items i ON i.id = s.order_item_id
             JOIN orders o ON o.id = i.order_id LEFT JOIN customer_links a ON a.linked_id = o.customer_id
             JOIN customers p ON p.id = COALESCE(a.primary_id, o.customer_id)

@@ -21,7 +21,7 @@ def primary_customer(conn: Connection, customer_id: int) -> int:
 
 def last_completed_on(conn: Connection, customer_id: int) -> date | None:
     timestamp = conn.execute(text('''
-        SELECT MAX(h.delivered_at) FROM shipments h JOIN shipment_items s ON s.shipment_id = h.id
+        SELECT MAX(h.delivered_at) FROM shipments h JOIN shipment_order_items s ON s.shipment_id = h.id
         JOIN order_items i ON i.id = s.order_item_id JOIN orders o ON o.id = i.order_id
         WHERE h.status = 'delivered' AND o.status = 'completed' AND (o.customer_id = :id OR o.customer_id IN (
             SELECT linked_id FROM customer_links WHERE primary_id = :id
@@ -49,7 +49,7 @@ def renew_current_exemptions(conn: Connection, shipment_id: int, delivered_at: i
         UPDATE deposit_exemptions SET expires_on = :expires_on
         WHERE enabled = 1 AND expires_on >= :today AND customer_id IN (
             SELECT COALESCE(l.primary_id, o.customer_id) FROM orders o JOIN order_items i ON i.order_id = o.id
-            JOIN shipment_items s ON s.order_item_id = i.id LEFT JOIN customer_links l ON l.linked_id = o.customer_id
+            JOIN shipment_order_items s ON s.order_item_id = i.id LEFT JOIN customer_links l ON l.linked_id = o.customer_id
             WHERE s.shipment_id = :id AND o.status = 'completed'
         )
     '''), {'expires_on': after_three_months(today).isoformat(), 'today': today.isoformat(), 'id': shipment_id})

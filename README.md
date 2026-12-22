@@ -83,6 +83,8 @@ Mở một đợt đặt để kiểm hàng theo từng phần hàng về, nhậ
 
 Mục **Soạn hàng** chọn số lượng từ hàng tốt đã kiểm, hỗ trợ giao một phần theo yêu cầu của khách và gộp đơn của cùng khách. Admin chọn địa chỉ, nhập phí và khoản trừ cọc để tính COD, sau đó in phiếu soạn và xác nhận đóng gói.
 
+Khi khách yêu cầu giao trước thành phần của set, Admin chọn thành phần đã kiểm và xác nhận giá trị tiền hàng cho lần giao đó. Lần giao thành phần cuối dùng phần giá trị còn lại. Đơn hoàn thành khi khách đã nhận đủ thành phần hoặc nguyên set theo số lượng chốt.
+
 Admin có thể nhập hãng và mã vận đơn, bàn giao kiện đã đóng gói và cập nhật kết quả giao hoặc hoàn. Đơn chuyển sang hoàn thành khi khách nhận đủ hàng. Mẫu Excel của hãng sẽ cần đối chiếu với tệp thực tế khi chọn được đơn vị vận chuyển.
 
 Nút **Xuất Excel nội bộ** nhận các lần giao Admin chọn. Lần giao cần đủ thông tin, đã đóng gói và hoàn thành dịch vụ ngoài. Xuất lại cần xác nhận và từng lượt xuất được lưu lịch sử. File này phục vụ đối chiếu nội bộ của June.
