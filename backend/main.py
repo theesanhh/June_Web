@@ -18,6 +18,7 @@ from backend.bom import router as bom_router
 from backend.cancellations import router as cancellations_router
 from backend.catalog import router as catalog_router
 from backend.china_parcels import router as china_parcels_router
+from backend.customer_import import router as customer_import_router
 from backend.customer_purchase_history import router as purchase_history_router
 from backend.customers import router as customers_router
 from backend.dashboard import router as dashboard_router
@@ -126,6 +127,7 @@ def create_app(db_path: Path | None = None, dist_dir: Path | None = None) -> Fas
     app.include_router(shipment_exports_router)
     app.include_router(import_preview_router)
     app.include_router(historical_import_router)
+    app.include_router(customer_import_router)
     app.include_router(tracking_import_router)
     if (dist / 'index.html').is_file():
         app.mount('/', StaticFiles(directory=dist, html=True), name='frontend')

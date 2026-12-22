@@ -126,18 +126,22 @@ def list_customers(engine: AdminDatabase, q: Annotated[str, Query(max_length=200
 
 @router.post('', status_code=201)
 def create_customer(payload: CustomerInput, engine: AdminDatabase):
-    values = payload.model_dump() | {'search_name': payload.name.casefold()}
     try:
         with engine.begin() as conn:
-            cursor = conn.execute(text('''
-                INSERT INTO customers (name, search_name, instagram, buyer_phone, notes)
-                VALUES (:name, :search_name, :instagram, :buyer_phone, :notes)
-            '''), values)
-            customer = find_customer(conn, cursor.lastrowid)
-            record_change(conn, customer['id'], 'profile_created', customer)
-            return customer
+            return insert_customer(conn, payload)
     except IntegrityError as error:
         raise HTTPException(status_code=409, detail='Instagram này đã thuộc một hồ sơ khách hàng.') from error
+
+
+def insert_customer(conn: Connection, payload: CustomerInput, source: dict | None = None) -> dict:
+    values = payload.model_dump() | {'search_name': payload.name.casefold()}
+    cursor = conn.execute(text('''
+        INSERT INTO customers (name, search_name, instagram, buyer_phone, notes)
+        VALUES (:name, :search_name, :instagram, :buyer_phone, :notes)
+    '''), values)
+    customer = find_customer(conn, cursor.lastrowid)
+    record_change(conn, customer['id'], 'profile_created', customer | (source or {}))
+    return customer
 
 
 @router.get('/{customer_id}')
@@ -232,16 +236,20 @@ def update_customer(customer_id: int, payload: CustomerUpdate, engine: AdminData
 
 @router.post('/{customer_id}/addresses', status_code=201)
 def create_address(customer_id: int, payload: AddressInput, engine: AdminDatabase):
-    values = payload.model_dump() | {'customer_id': customer_id}
     with engine.begin() as conn:
         find_customer(conn, customer_id)
-        cursor = conn.execute(text('''
-            INSERT INTO customer_addresses (customer_id, recipient_name, recipient_phone, address)
-            VALUES (:customer_id, :recipient_name, :recipient_phone, :address)
-        '''), values)
-        address = payload.model_dump() | {'id': cursor.lastrowid, 'version': 1}
-        record_change(conn, customer_id, 'address_added', address)
-        return address
+        return insert_address(conn, customer_id, payload)
+
+
+def insert_address(conn: Connection, customer_id: int, payload: AddressInput) -> dict:
+    values = payload.model_dump() | {'customer_id': customer_id}
+    cursor = conn.execute(text('''
+        INSERT INTO customer_addresses (customer_id, recipient_name, recipient_phone, address)
+        VALUES (:customer_id, :recipient_name, :recipient_phone, :address)
+    '''), values)
+    address = payload.model_dump() | {'id': cursor.lastrowid, 'version': 1}
+    record_change(conn, customer_id, 'address_added', address)
+    return address
 
 
 @router.put('/{customer_id}/addresses/{address_id}')

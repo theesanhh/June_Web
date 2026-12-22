@@ -1,4 +1,5 @@
 import re
+from collections.abc import Callable
 from contextlib import closing
 from datetime import date, datetime
 from io import BytesIO
@@ -105,20 +106,25 @@ def parse_row(values: dict, mapping: HistoryMapping) -> dict:
 
 
 def read_history(content: bytes, mapping: HistoryMapping) -> tuple[str, list[dict], list[dict]]:
+    return read_mapped_rows(content, mapping.sheet, mapping.first_row, mapping.columns(),
+                            lambda values: parse_row(values, mapping))
+
+
+def read_mapped_rows(content: bytes, sheet_index: int, first_row: int, columns: dict[str, int],
+                     parse: Callable[[dict], dict]) -> tuple[str, list[dict], list[dict]]:
     stream = BytesIO(content)
     rows, issues = [], []
     try:
         check_excel_package(stream)
         with closing(load_workbook(stream, read_only=True, data_only=False, keep_links=False)) as workbook:
-            if mapping.sheet >= len(workbook.worksheets):
+            if sheet_index >= len(workbook.worksheets):
                 raise HTTPException(status_code=422, detail='Không tìm thấy sheet đã chọn.')
-            sheet = workbook.worksheets[mapping.sheet]
-            columns = mapping.columns()
-            end = mapping.first_row + MAX_HISTORY_ROWS - 1
+            sheet = workbook.worksheets[sheet_index]
+            end = first_row + MAX_HISTORY_ROWS - 1
             if sheet.max_row and sheet.max_row > end:
                 raise HTTPException(status_code=413, detail='Mỗi lượt xem trước tối đa 5.000 dòng. Chia sheet nếu cần.')
-            grid = sheet.iter_rows(min_row=mapping.first_row, max_row=end + 1, max_col=max(columns.values()))
-            for index, row in enumerate(grid, start=mapping.first_row):
+            grid = sheet.iter_rows(min_row=first_row, max_row=end + 1, max_col=max(columns.values()))
+            for index, row in enumerate(grid, start=first_row):
                 cells = {key: row[column - 1] for key, column in columns.items()}
                 values = {key: cell.value for key, cell in cells.items()}
                 if all(value in (None, '') for value in values.values()):
@@ -128,7 +134,7 @@ def read_history(content: bytes, mapping: HistoryMapping) -> tuple[str, list[dic
                 try:
                     if any(cell.data_type == 'f' for cell in cells.values()):
                         raise ValueError('Cột đã ánh xạ chứa công thức. Hãy chuyển ô thành giá trị trước.')
-                    rows.append({'source_row': index} | parse_row(values, mapping))
+                    rows.append({'source_row': index} | parse(values))
                 except ValueError as error:
                     issues.append({'row': index, 'message': str(error)})
             return sheet.title, rows, issues

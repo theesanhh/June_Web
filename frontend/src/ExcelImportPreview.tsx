@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+import CustomerExcelMapping from './CustomerExcelMapping'
 import { HistoricalMapping, HistoricalOrders } from './HistoricalOrdersPanel'
 
 type Preview = { sheet_count: number; embedded_media_count: number;
   sheets: { name: string; rows_declared: number | null; columns_declared: number | null;
     preview: (string | number | boolean | null)[][]; hidden: boolean }[] }
 
-export default function ExcelImportPreview() {
+export default function ExcelImportPreview({ onCustomersSaved }: { onCustomersSaved?: () => void } = {}) {
   const [preview, setPreview] = useState<Preview | null>(null)
   const [sheetIndex, setSheetIndex] = useState(0)
   const [pending, setPending] = useState(false)
@@ -40,9 +41,10 @@ export default function ExcelImportPreview() {
 
   return (<>
     <details className="workspace-detail">
-      <summary>Xem trước Excel lịch sử</summary>
+      <summary>{onCustomersSaved ? 'Nhập khách hàng từ Excel' : 'Xem trước Excel lịch sử'}</summary>
       <form className="inline-form" onSubmit={inspect}>
-        <label>Tệp Excel (.xlsx) <input type="file" accept=".xlsx" name="workbook" required disabled={pending} /></label>
+        <label>Tệp Excel (.xlsx) <input type="file" accept=".xlsx" name="workbook" required disabled={pending}
+          onChange={() => { setSource(null); setPreview(null); setError('') }} /></label>
         <button type="submit" disabled={pending}>{pending ? 'Đang đọc…' : 'Xem trước'}</button>
       </form>
       {error && <p className="form-error" role="alert">{error}</p>}
@@ -58,10 +60,12 @@ export default function ExcelImportPreview() {
           <th scope="row">{index + 1}</th>{row.map((value, column) => <td key={column}>{value === null ? '' : String(value)}</td>)}
         </tr>)}</tbody></table></div>
       </>}
-      {source && sheet && <HistoricalMapping key={sheetIndex} file={source} sheet={sheetIndex} headers={sheet.preview[0] ?? []}
-        onSaved={() => setRefresh((value) => value + 1)} />}
+      {source && sheet && (onCustomersSaved
+        ? <CustomerExcelMapping key={sheetIndex} file={source} sheet={sheetIndex} headers={sheet.preview[0] ?? []} onSaved={onCustomersSaved} />
+        : <HistoricalMapping key={sheetIndex} file={source} sheet={sheetIndex} headers={sheet.preview[0] ?? []}
+          onSaved={() => setRefresh((value) => value + 1)} />)}
     </details>
-    <HistoricalOrders refresh={refresh} />
+    {!onCustomersSaved && <HistoricalOrders refresh={refresh} />}
     </>
   )
 }

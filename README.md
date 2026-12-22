@@ -51,6 +51,8 @@ Trang **Tổng quan** hiển thị bảy ngày gần nhất, số lần giao và
 
 Mục **Khách hàng** hỗ trợ tạo và tìm hồ sơ, cập nhật Instagram, lưu nhiều địa chỉ giao hàng và xem lịch sử. Khi hai hồ sơ có cùng số điện thoại người mua, Admin có thể xác nhận liên kết để xem chung địa chỉ và lịch sử, rồi tách lại khi cần. Trong hồ sơ có thể tra đơn đã chốt và đơn lưu trữ nhập từ Excel, hoặc mở thẳng đơn đang quản lý.
 
+Trong **Khách hàng → Nhập khách hàng từ Excel**, chọn file `.xlsx`, sheet, dòng bắt đầu và các cột thông tin. Cần ít nhất tên, Instagram hoặc số điện thoại người mua trên mỗi dòng. Có thể lưu địa chỉ giao, người nhận và ghi chú. Hãy lưu số điện thoại dưới dạng văn bản trong Excel để giữ số 0 đầu. Bản xem trước đánh dấu dòng có thể trùng theo Instagram, số điện thoại đã chuẩn hóa hoặc tên khi hồ sơ chỉ có tên. Khi xác nhận, ứng dụng lưu hồ sơ mới và ghi lại sheet cùng số dòng trong lịch sử. Các hồ sơ hiện có được giữ nguyên.
+
 Admin cấp hoặc thu hồi quyền miễn cọc cho khách có đơn hoàn thành trong ba tháng gần đây. Có tùy chọn riêng cho set giá trị cao. Quyền hết hạn sau ba tháng kể từ đơn hoàn thành gần nhất và hệ thống kiểm tra lại mức cọc khi chốt đơn.
 
 Trong form địa chỉ, có thể dán văn bản chứa người nhận, số điện thoại và địa chỉ để điền gợi ý. Admin xem lại trước khi lưu. Luồng dán văn bản dùng được với nội dung sao chép từ hội thoại và các trường có nhãn.

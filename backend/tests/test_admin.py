@@ -978,6 +978,7 @@ def test_mapped_historical_import_preserves_missing_deposits_and_avoids_duplicat
     assert len(customers) == 1
     customer_history = f"/api/customers/{customers[0]['id']}/purchases"
     assert len(client.get(customer_history, params={'kind': 'archived'}).json()['items']) == 2
+
     assert client.get(customer_history).json()['items'] == []
     assert client.get('/api/orders').json()['items'] == []
     assert client.get('/api/procurement/demand').json() == []
@@ -998,3 +999,56 @@ def test_mapped_historical_import_preserves_missing_deposits_and_avoids_duplicat
     items = client.get(customer_history).json()['items']
     assert len(items) == 1 and items[0]['id'] == draft['id'] and items[0]['total_amount'] == 100_000
     assert len(client.get(customer_history, params={'kind': 'archived'}).json()['items']) == 2
+
+
+def test_customer_excel_import_creates_reviewed_profiles_without_overwriting(client: TestClient):
+    mapping = {'sheet': 0, 'first_row': 2, 'name': 1, 'instagram': 2, 'buyer_phone': 3,
+               'recipient_name': 4, 'recipient_phone': 5, 'address': 6, 'notes': 7}
+    headers = {'X-June-Mapping': json.dumps(mapping)}
+    book = Workbook()
+    sheet = book.active
+    sheet.title = 'Khách thử'
+    sheet.append(['Tên', 'Instagram', 'SĐT mua', 'Người nhận', 'SĐT nhận', 'Địa chỉ', 'Ghi chú'])
+    sheet.append(['Khách Mới', '@new.test', '0912345678', 'Người nhận A', '0901234567', 'Địa chỉ thử', 'Từ sổ cũ'])
+    sheet.append(['Dòng trùng', 'different.test', '+84912345678', None, None, None, None])
+    sheet.append(['Sửa hồ sơ cũ', '@EXISTING.TEST', None, None, None, 'Địa chỉ khác', 'Không ghi đè'])
+    sheet.append(['Khách Chỉ Có Tên'])
+    sheet.append(['Khách Chỉ Có Tên'])
+    sheet.append(['Thiếu số 0', None, 912345679])
+    sheet.append(['=1+1'])
+    sheet.append(['Khách thêm đồng thời', 'race.test'])
+    with BytesIO() as buffer:
+        book.save(buffer)
+        content = buffer.getvalue()
+    endpoint = '/api/import/customers'
+    assert client.post(f'{endpoint}/preview', content=content, headers=headers).status_code == 401
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    existing = client.post('/api/customers', json={'name': 'Khách đã có', 'instagram': 'existing.test'}).json()
+    response = client.post(f'{endpoint}/preview', content=content, headers=headers)
+    assert response.status_code == 200
+    preview = response.json()
+    assert preview['counts'] == {'ready': 3, 'duplicate': 3, 'invalid': 2}
+    assert [issue['row'] for issue in preview['errors']] == [7, 8]
+    assert len(client.get('/api/customers').json()['items']) == 1
+
+    assert client.post('/api/customers', json={'instagram': 'race.test'}).status_code == 201
+    reviewed = headers | {'X-June-Review-Hash': preview['review_hash']}
+    assert client.post(f'{endpoint}/apply', content=content, headers=reviewed).status_code == 409
+    preview = client.post(f'{endpoint}/preview', content=content, headers=headers).json()
+    reviewed['X-June-Review-Hash'] = preview['review_hash']
+    changed = reviewed | {'X-June-Mapping': json.dumps(mapping | {'notes': None})}
+    assert client.post(f'{endpoint}/apply', content=content, headers=changed).status_code == 409
+    assert client.post(f'{endpoint}/apply', content=content, headers=reviewed).json()['imported'] == 2
+    assert client.post(f'{endpoint}/apply', content=content, headers=reviewed).status_code == 409
+    assert client.post(f'{endpoint}/preview', content=content, headers=headers).json()['counts']['ready'] == 0
+    found = client.get('/api/customers', params={'q': '0912345678'}).json()['items']
+    assert len(found) == 1
+    detail = client.get(f"/api/customers/{found[0]['id']}").json()
+    assert (detail['name'], detail['instagram'], detail['notes']) == ('Khách Mới', 'new.test', 'Từ sổ cũ')
+    assert detail['addresses'][0]['recipient_phone'] == '+84901234567'
+    assert detail['addresses'][0]['address'] == 'Địa chỉ thử'
+    creation = next(event for event in detail['history'] if event['event'] == 'profile_created')
+    assert creation['snapshot']['source_sheet'] == 'Khách thử' and creation['snapshot']['source_row'] == 2
+    unchanged = client.get(f"/api/customers/{existing['id']}").json()
+    assert unchanged['name'] == 'Khách đã có' and unchanged['addresses'] == []

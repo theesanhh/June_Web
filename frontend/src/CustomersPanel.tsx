@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import CustomerPurchases from './CustomerPurchases'
+import ExcelImportPreview from './ExcelImportPreview'
 
 type Customer = { id: number; name: string; instagram: string | null; buyer_phone: string | null; notes: string; version: number }
 type Address = { id: number; customer_id: number; recipient_name: string; recipient_phone: string | null; address: string; version: number }
 type History = { id: number; event: string; created_at: number;
-  snapshot: Partial<Customer & Address & { related_customer_id: number; shipment_id: number; counted: boolean }> }
+  snapshot: Partial<Customer & Address & { related_customer_id: number; shipment_id: number; counted: boolean;
+    source_sheet: string; source_row: number }> }
 type ProfileSummary = Pick<Customer, 'id' | 'name' | 'instagram'>
 type Exemption = { enabled: boolean; active: boolean; high_value_sets: boolean; expires_on: string | null; primary_customer_id: number }
 type CustomerDetail = Customer & {
@@ -288,6 +290,7 @@ export default function CustomersPanel({ onOpenOrder }: { onOpenOrder: (id: numb
         </form>
         <button type="button" onClick={() => { selectCustomer(null); setEditing(true) }}>Thêm khách hàng</button>
       </div>
+      <ExcelImportPreview onCustomersSaved={() => { setOffset(0); setRefresh((value) => value + 1) }} />
       {listError && <p role="alert" className="form-error">{listError}</p>}
       {list && list.items.length === 0 && <p>Không tìm thấy khách hàng.</p>}
       {list && list.items.length > 0 && (
@@ -376,6 +379,7 @@ export default function CustomersPanel({ onOpenOrder }: { onOpenOrder: (id: numb
                 {' · '}{historyLabels[event] ?? event}
                 <p className="preserve-lines">{[snapshot.name, snapshot.instagram && `@${snapshot.instagram}`, snapshot.buyer_phone,
                   snapshot.notes, snapshot.recipient_name, snapshot.recipient_phone, snapshot.address,
+                  snapshot.source_sheet && `Excel ${snapshot.source_sheet}, dòng ${snapshot.source_row}`,
                   snapshot.related_customer_id && `Hồ sơ #${snapshot.related_customer_id}`,
                   snapshot.shipment_id && `Lần giao #${snapshot.shipment_id} · ${snapshot.counted ? 'Tính bom' : 'Không tính bom'}`].filter(Boolean).join(' · ')}</p>
               </li>
