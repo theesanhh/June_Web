@@ -498,6 +498,14 @@ def test_inspected_stock_reduces_procurement_and_prevents_overallocation(client:
     assert client.post(f'{path}/reserve', json=reserve).json()['available'] == 0
     assert client.post(f'{path}/reserve', json=reserve).status_code == 200
     assert client.post(f'{path}/reserve', json={**reserve, 'request_id': str(uuid4())}).status_code == 409
+    report = client.get('/api/reports/inventory.xlsx')
+    assert report.status_code == 200
+    with closing(load_workbook(BytesIO(report.content), read_only=True)) as book:
+        headers, damaged, reserved = list(book['Lô hàng'].values)
+        read_lot = dict(zip(headers, damaged))
+        assert (read_lot['Tình trạng'], read_lot['Chưa phân bổ'], read_lot['Có thể bán']) == ('Hỏng', 1, 0)
+        read_lot = dict(zip(headers, reserved))
+        assert (read_lot['Mã lô'], read_lot['Số lượng nhập'], read_lot['Có thể bán']) == (lot_id, 1, 0)
     demand = client.get('/api/procurement/demand').json()[0]
     assert demand['stock'] == demand['remaining'] == 1
     assert client.get('/api/shipments/ready').json()[0]['ready'] == 1
@@ -595,6 +603,7 @@ def test_excel_export_requires_admin_and_treats_notes_as_text(client: TestClient
     assert client.get(path).status_code == 401
     assert client.get('/api/reports/catalog.xlsx').status_code == 401
     assert client.get('/api/reports/finance.xlsx').status_code == 401
+    assert client.get('/api/reports/inventory.xlsx').status_code == 401
     set_admin_password(client.app.state.engine, PASSWORD)
     assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
     customer = client.post('/api/customers', json={'name': 'Excel thử'}).json()

@@ -59,25 +59,38 @@ def reserved_stock(conn: Connection) -> dict[int, int]:
     ''')).tuples().all())
 
 
-def lot_detail(conn: Connection, lot_id: int) -> dict:
-    row = conn.execute(text('''
+LOT_BALANCES = '''
         SELECT l.id, l.product_id, l.variant_id, l.source, l.condition, l.quantity, l.resale_price, l.notes, l.received_at,
                l.returned_shipment_id, l.cancelled_order_id, l.surplus_purchase_id, p.sku, p.name, v.color, v.size, v.style,
                l.quantity - COALESCE((SELECT SUM(a.quantity) FROM stock_allocations a
                                       WHERE a.lot_id = l.id AND a.released_at IS NULL), 0) AS remaining
         FROM stock_lots l JOIN products p ON p.id = l.product_id LEFT JOIN product_variants v ON v.id = l.variant_id
-        WHERE l.id = :id
-    '''), {'id': lot_id}).mappings().one_or_none()
-    if row is None:
+'''
+
+
+def lot_balances(conn: Connection, criteria: Literal['one', 'page', 'all'], **parameters):
+    query = {
+        'one': 'WHERE l.id = :id',
+        'page': 'ORDER BY l.id DESC LIMIT 51 OFFSET :offset',
+        'all': 'ORDER BY l.id DESC',
+    }[criteria]
+    with conn.execute(text(LOT_BALANCES + query), parameters) as result:
+        for row in result.mappings():
+            yield dict(row) | {'available': row['remaining'] if row['condition'] != 'damaged' else 0}
+
+
+def lot_detail(conn: Connection, lot_id: int) -> dict:
+    rows = list(lot_balances(conn, 'one', id=lot_id))
+    if not rows:
         raise HTTPException(status_code=404, detail='Không tìm thấy lô hàng trong kho.')
-    return dict(row) | {'available': row['remaining'] if row['condition'] != 'damaged' else 0}
+    return rows[0]
 
 
 @router.get('')
 def list_lots(engine: AdminDatabase, offset: Annotated[int, Query(ge=0)] = 0):
     with engine.connect() as conn:
-        ids = conn.execute(text('SELECT id FROM stock_lots ORDER BY id DESC LIMIT 51 OFFSET :offset'), {'offset': offset}).scalars().all()
-        return {'items': [lot_detail(conn, lot_id) for lot_id in ids[:50]], 'has_more': len(ids) > 50}
+        rows = list(lot_balances(conn, 'page', offset=offset))
+        return {'items': rows[:50], 'has_more': len(rows) > 50}
 
 
 @router.post('', status_code=201)

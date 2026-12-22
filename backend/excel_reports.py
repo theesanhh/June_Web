@@ -13,6 +13,7 @@ from sqlalchemy import text
 
 from backend.auth import AuthDatabase, NO_CACHE, require_admin
 from backend.finance import summary as finance_summary
+from backend.inventory import lot_balances
 from backend.orders import VIETNAM
 
 router = APIRouter(prefix='/api/reports', tags=['reports'], dependencies=[Depends(require_admin)])
@@ -111,8 +112,24 @@ def export_finance(book, engine, start, end):
     ])
 
 
+def export_inventory(book, conn):
+    sources = {'surplus': 'Đặt dư', 'cancelled': 'Khách hủy', 'returned': 'Hàng hoàn', 'other': 'Nguồn khác'}
+    conditions = {'normal': 'Bán thường', 'sale': 'Sale hoặc thanh lý', 'damaged': 'Hỏng'}
+    add_sheet(book, 'Lô hàng', (
+        'Mã lô', 'SKU', 'Sản phẩm', 'Màu', 'Size', 'Kiểu dáng', 'Nguồn hàng', 'Tình trạng',
+        'Số lượng nhập', 'Chưa phân bổ', 'Có thể bán', 'Giá bán lại', 'Ngày nhập',
+        'Mã lần giao hoàn', 'Mã đơn hủy', 'Mã dòng đặt dư', 'Ghi chú',
+    ), (
+        (lot['id'], lot['sku'], lot['name'], lot['color'], lot['size'], lot['style'],
+         sources[lot['source']], conditions[lot['condition']], lot['quantity'], lot['remaining'], lot['available'],
+         lot['resale_price'], excel_time(lot['received_at']), lot['returned_shipment_id'], lot['cancelled_order_id'],
+         lot['surplus_purchase_id'], lot['notes'])
+        for lot in lot_balances(conn, 'all')
+    ))
+
+
 @router.get('/{report}.xlsx')
-def export_report(report: Literal['orders', 'catalog', 'finance'], engine: AuthDatabase,
+def export_report(report: Literal['orders', 'catalog', 'finance', 'inventory'], engine: AuthDatabase,
                   status: Literal['all', 'draft', 'confirmed', 'cancelled', 'completed'] = 'all',
                   start: date | None = None, end: date | None = None):
     book = Workbook(write_only=True)
@@ -124,6 +141,8 @@ def export_report(report: Literal['orders', 'catalog', 'finance'], engine: AuthD
             conn.exec_driver_sql('BEGIN')
             if report == 'orders':
                 export_orders(book, conn, status)
+            elif report == 'inventory':
+                export_inventory(book, conn)
             else:
                 export_catalog(book, conn)
     book.save(buffer)

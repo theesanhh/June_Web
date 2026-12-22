@@ -99,7 +99,7 @@ Mục **Tài chính** ghi doanh thu tiền hàng khi giao thành công và ghi d
 
 Khi nhập hoặc bổ sung dòng đơn, Admin chọn hàng thường hoặc hàng sale. Báo cáo phân bổ phần giảm giá toàn đơn tỷ lệ theo tiền hàng sau giảm giá dòng, giữ tổng tiền chính xác đến đồng. Các dòng cũ không có phân loại được hiển thị ở mục riêng.
 
-Mục **Kho có sẵn** nhập hàng đã thực nhận và kiểm tra, ghi nguồn, tình trạng và giá bán lại do Admin quyết định. Hàng hỏng có tồn vật lý riêng. Hàng hoàn cần mã lần giao đã hoàn về. Hàng hủy cần mã đơn và được giới hạn theo số lượng đã kiểm sau khi giữ đủ cho phần đơn tiếp tục. Admin có thể giữ hàng có thể bán cho dòng đơn sản phẩm lẻ, làm giảm nhu cầu đặt và tăng số lượng soạn được.
+Mục **Kho có sẵn** nhập hàng đã thực nhận và kiểm tra, ghi nguồn, tình trạng và giá bán lại do Admin quyết định. Hàng hỏng có tồn vật lý riêng. Hàng hoàn cần mã lần giao đã hoàn về. Hàng hủy cần mã đơn và được giới hạn theo số lượng đã kiểm sau khi giữ đủ cho phần đơn tiếp tục. Admin có thể giữ hàng có thể bán cho dòng đơn sản phẩm lẻ, làm giảm nhu cầu đặt và tăng số lượng soạn được. Sổ lô hàng Excel ghi số lượng nhập, chưa phân bổ và có thể bán tại thời điểm xuất.
 
 Admin có thể hủy toàn bộ đơn đã chốt trước khi tạo lần giao. Hệ thống lưu quyết định xử lý cọc, giải phóng hàng đã giữ trong kho và ghi tiền hoàn theo ngày thực tế. Lịch sử đặt hàng Trung Quốc của đơn bị hủy vẫn dùng được khi đối chiếu hàng về.
 

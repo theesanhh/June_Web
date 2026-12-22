@@ -137,7 +137,10 @@ export default function InventoryPanel() {
     <section className="panel workspace-panel" aria-labelledby="inventory-title">
       <h2 id="inventory-title">Kho hàng có sẵn</h2>
       {message && <p role="status">{message}</p>}
-      <button type="button" disabled={pending} onClick={() => setEditing(!editing)}>{editing ? 'Đóng phiếu nhập' : 'Nhập hàng đã kiểm'}</button>
+      <div className="actions">
+        <button type="button" disabled={pending} onClick={() => setEditing(!editing)}>{editing ? 'Đóng phiếu nhập' : 'Nhập hàng đã kiểm'}</button>
+        <a href="/api/reports/inventory.xlsx">Tải sổ lô hàng Excel</a>
+      </div>
       {editing && <form className="stacked-form workspace-detail" onSubmit={intake}>
         <div className="form-grid">
           <label>Tìm sản phẩm<input value={query} placeholder="Tên hoặc SKU" maxLength={200} onChange={(event) => {
