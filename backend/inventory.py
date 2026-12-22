@@ -147,9 +147,9 @@ def reserve_candidates(lot_id: int, engine: AdminDatabase):
         if not lot['available']:
             return []
         rows = conn.execute(text('''
-            SELECT i.id, i.order_id, c.name, c.instagram, i.quantity - COALESCE((
+            SELECT i.id, i.order_id, c.name, c.instagram, i.quantity - MAX(i.cancelled_quantity, COALESCE((
                 SELECT SUM(a.quantity) FROM effective_purchase_allocations a WHERE a.order_item_id = i.id
-            ), 0) - COALESCE((SELECT SUM(a.quantity) FROM stock_allocations a
+            ), 0)) - COALESCE((SELECT SUM(a.quantity) FROM stock_allocations a
                               WHERE a.order_item_id = i.id AND a.released_at IS NULL), 0) AS remaining
             FROM order_items i JOIN orders o ON o.id = i.order_id JOIN customers c ON c.id = o.customer_id
             WHERE o.status = 'confirmed' AND i.removed_at IS NULL AND i.product_id = :product_id AND i.variant_id IS :variant_id
@@ -174,7 +174,9 @@ def reserve_stock(lot_id: int, payload: ReserveInput, engine: AdminDatabase):
         if payload.quantity > lot['available']:
             raise HTTPException(status_code=409, detail='Số lượng giữ vượt hàng có thể bán trong lô.')
         line = conn.execute(text('''
-            SELECT i.id, i.quantity - COALESCE((SELECT SUM(a.quantity) FROM effective_purchase_allocations a WHERE a.order_item_id = i.id), 0)
+            SELECT i.id, i.quantity - MAX(i.cancelled_quantity, COALESCE((
+                SELECT SUM(a.quantity) FROM effective_purchase_allocations a WHERE a.order_item_id = i.id
+            ), 0))
                 - COALESCE((SELECT SUM(a.quantity) FROM stock_allocations a
                             WHERE a.order_item_id = i.id AND a.released_at IS NULL), 0) AS remaining
             FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.status = 'confirmed' AND i.removed_at IS NULL AND i.id = :item

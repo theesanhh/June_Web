@@ -46,7 +46,8 @@ def locked_quantities(conn: Connection, order: dict) -> dict[int, int]:
         position = row['component_position']
         unit = lines[item_id]['product_snapshot']['set']['components'][position]['quantity'] if position >= 0 else 1
         locked[item_id] = max(locked[item_id], (row['quantity'] + unit - 1) // unit)
-    return {item_id: quantity + stock.get(item_id, 0) for item_id, quantity in locked.items()}
+    return {item_id: max(0, quantity - lines[item_id]['cancelled_quantity']) + stock.get(item_id, 0)
+            for item_id, quantity in locked.items()}
 
 
 def has_shipment(conn: Connection, order_id: int) -> bool:
@@ -101,7 +102,9 @@ def amend_order(order_id: int, payload: Amendment, engine: AuthDatabase):
         order_totals(items, payload.order_discount)
         required = suggested_deposit(conn, order['customer_id'], items)
         if kept_item:
-            conn.execute(text('UPDATE order_items SET quantity = :quantity, line_discount = :line_discount WHERE id = :id'), kept_item)
+            conn.execute(text('''
+                UPDATE order_items SET quantity = :quantity + cancelled_quantity, line_discount = :line_discount WHERE id = :id
+            '''), kept_item)
         elif old:
             conn.execute(text('UPDATE order_items SET removed_at = :now WHERE id = :id'), {'id': old['id'], 'now': int(time.time())})
         if replacement:

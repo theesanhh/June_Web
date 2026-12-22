@@ -104,11 +104,24 @@ def load_order(conn: Connection, order_id: int) -> dict:
     '''), {'id': order_id}).mappings().one_or_none()
     if order is None:
         raise HTTPException(status_code=404, detail='Không tìm thấy đơn hàng.')
-    rows = conn.execute(text('SELECT * FROM order_items WHERE order_id = :id AND removed_at IS NULL ORDER BY id'),
+    rows = conn.execute(text('''
+        SELECT * FROM order_items WHERE order_id = :id AND removed_at IS NULL AND quantity > cancelled_quantity ORDER BY id
+    '''),
                         {'id': order_id}).mappings().all()
-    items = [dict(row) | {'product_snapshot': json.loads(row['product_snapshot'])} for row in rows]
+    purchased = dict(conn.execute(text('''
+        SELECT a.order_item_id, SUM(a.quantity) FROM effective_purchase_allocations a
+        JOIN order_items i ON i.id = a.order_item_id WHERE i.order_id = :id GROUP BY a.order_item_id
+    '''), {'id': order_id}).tuples().all())
+    items = [dict(row) | {'product_snapshot': json.loads(row['product_snapshot']),
+                          'quantity': row['quantity'] - row['cancelled_quantity'],
+                          'purchased_remaining': max(0, purchased.get(row['id'], 0) - row['cancelled_quantity'])} for row in rows]
     payments = conn.execute(text('''
         SELECT id, amount, recorded_at FROM order_payments WHERE order_id = :id ORDER BY recorded_at, id
+    '''), {'id': order_id}).mappings().all()
+    partial = conn.execute(text('''
+        SELECT p.id, p.order_item_id, p.quantity, p.forfeited_deposit, p.reason, p.cancelled_at,
+               json_extract(i.product_snapshot, '$.name') AS product_name
+        FROM partial_cancellations p JOIN order_items i ON i.id = p.order_item_id WHERE i.order_id = :id ORDER BY p.id
     '''), {'id': order_id}).mappings().all()
     cancellation = None
     if order['status'] == 'cancelled':
@@ -117,7 +130,9 @@ def load_order(conn: Connection, order_id: int) -> dict:
         '''), {'id': order_id}).mappings().one_or_none()
         cancellation = dict(row) if row else None
     return (dict(order) | {'items': items, 'payments': [dict(payment) for payment in payments],
-                           'received_deposit': sum(payment['amount'] for payment in payments), 'cancellation': cancellation}
+                           'received_deposit': sum(payment['amount'] for payment in payments), 'cancellation': cancellation,
+                           'partial_cancellations': [dict(event) for event in partial],
+                           'forfeited_deposit': sum(event['forfeited_deposit'] for event in partial)}
             | order_totals(items, order['order_discount']))
 
 
@@ -133,9 +148,9 @@ def list_orders(engine: AdminDatabase, offset: Annotated[int, Query(ge=0)] = 0):
     with engine.connect() as conn:
         rows = conn.execute(text('''
             SELECT o.id, o.status, o.confirmed_at, c.name AS customer_name, c.instagram AS customer_instagram,
-                   COALESCE(SUM(i.quantity * i.unit_price - i.line_discount), 0) - o.order_discount AS total_amount
+                   COALESCE(SUM((i.quantity - i.cancelled_quantity) * i.unit_price - i.line_discount), 0) - o.order_discount AS total_amount
             FROM orders AS o JOIN customers AS c ON c.id = o.customer_id
-            LEFT JOIN order_items AS i ON i.order_id = o.id AND i.removed_at IS NULL
+            LEFT JOIN order_items AS i ON i.order_id = o.id AND i.removed_at IS NULL AND i.quantity > i.cancelled_quantity
             WHERE o.trashed_at IS NULL
             GROUP BY o.id ORDER BY o.status = 'draft' DESC, o.id DESC LIMIT 51 OFFSET :offset
         '''), {'offset': offset}).mappings().all()

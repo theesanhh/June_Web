@@ -710,3 +710,41 @@ def test_order_amendment_preserves_purchased_quantity_and_historical_line_ids(cl
                                     'replacement': {**initial, 'variant_id': variant['id'], 'quantity': 1, 'line_discount': 0}})
     assert after.status_code == 200 and after.json()['items'][0]['id'] != original_id
     assert client.get(batch_path).json()['allocations'][0]['order_item_id'] == original_id
+
+
+def test_partial_cancellation_retains_deposit_without_recording_new_cash(client: TestClient):
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    customer = client.post('/api/customers', json={'name': 'Khách hủy một món'}).json()
+    product = client.post('/api/products', json={'sku': 'PC-01', 'name': 'Áo', 'sale_price': 200_000}).json()
+    draft = client.put('/api/orders/draft', json={'customer_id': customer['id'], 'items': [
+        {'product_id': product['id'], 'quantity': 3, 'unit_price': 200_000},
+    ]}).json()
+    path = f"/api/orders/{draft['id']}"
+    order = client.post(f'{path}/confirm', json={'version': draft['version'], 'received_deposit': 150_000}).json()
+    item = order['items'][0]['id']
+    batch = client.post('/api/procurement/batches', json={'request_id': str(uuid4()), 'allocations': [
+        {'order_item_id': item, 'component_position': -1, 'quantity': 3},
+    ]}).json()
+    cancel = {'request_id': str(uuid4()), 'version': order['version'], 'order_item_id': item, 'quantity': 1,
+              'forfeited_deposit': 50_000, 'remaining_line_discount': 0, 'remaining_order_discount': 0,
+              'reason': 'Khách hủy một món sau khi đặt'}
+    endpoint = f'{path}/partial-cancellations'
+    assert client.post(endpoint, json={**cancel, 'forfeited_deposit': 150_001}).status_code == 422
+    response = client.post(endpoint, json=cancel)
+    assert response.status_code == 200
+    result = response.json()
+    assert result['items'][0]['quantity'] == 2 and result['items'][0]['cancelled_quantity'] == 1
+    assert result['received_deposit'] == 150_000 and result['forfeited_deposit'] == 50_000
+    assert result['total_amount'] == 400_000
+    assert len(client.post(endpoint, json=cancel).json()['partial_cancellations']) == 1
+    assert client.get('/api/finance/summary').json()['cash_in'] == 150_000
+    assert client.get('/api/procurement/demand').json() == []
+
+    assert client.post(f"/api/procurement/batches/{batch['id']}/receipts", json={'request_id': str(uuid4()), 'lines': [
+        {'order_item_id': item, 'purchase_position': -1, 'received_position': -1, 'good': 3},
+    ]}).status_code == 201
+    assert client.get('/api/shipments/ready').json()[0]['ready'] == 2
+    quote = {'items': [{'order_item_id': item, 'quantity': 2}], 'shipping_fee': 18_000, 'deposit_applied': 100_000}
+    assert client.post('/api/shipments/quote', json=quote).json()['deposit_exceeds_recorded'] is False
+    assert client.post('/api/shipments/quote', json={**quote, 'deposit_applied': 101_000}).json()['deposit_exceeds_recorded'] is True

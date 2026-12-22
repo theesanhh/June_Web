@@ -78,7 +78,7 @@ def delivered(shipment_id: int, engine: AdminDatabase):
                 SELECT i.order_id FROM order_items i JOIN shipment_items s ON s.order_item_id = i.id
                 WHERE s.shipment_id = :id
             ) AND NOT EXISTS (
-                SELECT 1 FROM order_items i WHERE i.order_id = orders.id AND i.removed_at IS NULL AND i.quantity > (
+                SELECT 1 FROM order_items i WHERE i.order_id = orders.id AND i.removed_at IS NULL AND i.quantity - i.cancelled_quantity > (
                     SELECT COALESCE(SUM(s.quantity), 0) FROM shipment_items s
                     JOIN shipments h ON h.id = s.shipment_id WHERE s.order_item_id = i.id AND h.status = 'delivered'
                 )

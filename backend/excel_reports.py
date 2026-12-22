@@ -55,10 +55,11 @@ def export_orders(book, conn, status: str):
     filters = {'status': None if status == 'all' else status}
     orders = conn.execute(text('''
         SELECT o.id, c.name, c.instagram, o.status, o.confirmed_at,
-               COALESCE(SUM(i.quantity * i.unit_price - i.line_discount), 0) - o.order_discount AS total,
+               COALESCE(SUM((i.quantity - i.cancelled_quantity) * i.unit_price - i.line_discount), 0) - o.order_discount AS total,
                (SELECT COALESCE(SUM(p.amount), 0) FROM order_payments p WHERE p.order_id = o.id) AS paid,
                o.notes
-        FROM orders o JOIN customers c ON c.id = o.customer_id LEFT JOIN order_items i ON i.order_id = o.id AND i.removed_at IS NULL
+        FROM orders o JOIN customers c ON c.id = o.customer_id LEFT JOIN order_items i
+            ON i.order_id = o.id AND i.removed_at IS NULL AND i.quantity > i.cancelled_quantity
         WHERE o.trashed_at IS NULL AND (:status IS NULL OR o.status = :status) GROUP BY o.id ORDER BY o.id
     '''), filters)
     add_sheet(book, 'Đơn hàng', ('Mã đơn', 'Khách hàng', 'Instagram', 'Trạng thái', 'Ngày chốt', 'Tiền hàng sau giảm', 'Cọc thực nhận', 'Ghi chú'),
@@ -66,9 +67,10 @@ def export_orders(book, conn, status: str):
                for id_, name, ig, state, confirmed, charge, paid, notes in orders))
     lines = conn.execute(text('''
         SELECT i.order_id, json_extract(i.product_snapshot, '$.sku'), json_extract(i.product_snapshot, '$.name'),
-               i.quantity, i.unit_price, i.line_discount, i.notes
+               i.quantity - i.cancelled_quantity, i.unit_price, i.line_discount, i.notes
         FROM order_items i JOIN orders o ON o.id = i.order_id
-        WHERE o.trashed_at IS NULL AND i.removed_at IS NULL AND (:status IS NULL OR o.status = :status) ORDER BY o.id, i.id
+        WHERE o.trashed_at IS NULL AND i.removed_at IS NULL AND i.quantity > i.cancelled_quantity
+            AND (:status IS NULL OR o.status = :status) ORDER BY o.id, i.id
     '''), filters)
     add_sheet(book, 'Dòng hàng', ('Mã đơn', 'SKU', 'Sản phẩm lúc lưu đơn', 'Số lượng', 'Đơn giá', 'Giảm giá dòng', 'Ghi chú'), lines)
 

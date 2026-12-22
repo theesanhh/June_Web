@@ -75,7 +75,7 @@ def fulfillment_lines(conn: Connection) -> list[dict]:
                c.name AS customer_name, c.instagram AS customer_instagram
         FROM order_items i JOIN orders o ON o.id = i.order_id
         JOIN customers c ON c.id = o.customer_id LEFT JOIN customer_links link ON link.linked_id = c.id
-        WHERE o.status = 'confirmed' AND i.removed_at IS NULL ORDER BY o.confirmed_at, i.id
+        WHERE o.status = 'confirmed' AND i.removed_at IS NULL AND i.quantity > i.cancelled_quantity ORDER BY o.confirmed_at, i.id
     ''')).mappings().all()
     received_rows = conn.execute(text('''
         SELECT order_item_id, purchase_position, received_position, SUM(good) AS good
@@ -90,8 +90,10 @@ def fulfillment_lines(conn: Connection) -> list[dict]:
     for row in lines:
         snapshot = json.loads(row['product_snapshot'])
         shipped = reserved.get(row['id'], 0)
-        ready = min(row['quantity'], ready_quantity(snapshot, received[row['id']]) + stock.get(row['id'], 0))
-        result.append(dict(row) | {'product_snapshot': snapshot, 'reserved': shipped, 'ready': max(ready - shipped, 0)})
+        active_quantity = row['quantity'] - row['cancelled_quantity']
+        ready = min(active_quantity, ready_quantity(snapshot, received[row['id']]) + stock.get(row['id'], 0))
+        result.append(dict(row) | {'product_snapshot': snapshot, 'reserved': shipped, 'ready': max(ready - shipped, 0),
+                                   'quantity': active_quantity})
     return result
 
 
@@ -152,7 +154,9 @@ def quote_shipment(conn: Connection, payload: QuoteInput) -> tuple[dict, list[di
         LIMIT 1
     '''), {'orders': json.dumps(list(order_amounts))}).scalar()
     received = conn.execute(text('''
-        SELECT COALESCE(SUM(amount), 0) FROM order_payments WHERE order_id IN (SELECT value FROM json_each(:orders))
+        SELECT (SELECT COALESCE(SUM(amount), 0) FROM order_payments WHERE order_id IN (SELECT value FROM json_each(:orders)))
+             - (SELECT COALESCE(SUM(p.forfeited_deposit), 0) FROM partial_cancellations p
+                JOIN order_items i ON i.id = p.order_item_id WHERE i.order_id IN (SELECT value FROM json_each(:orders)))
     '''), {'orders': json.dumps(list(order_amounts))}).scalar_one()
     due = goods - line_discount - sum(discounts.values()) + payload.service_fee + shipping_fee
     if max(due, goods) > MAX_VND:

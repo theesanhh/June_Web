@@ -52,7 +52,7 @@ def demand_lines(item: dict) -> list[dict]:
 def order_demands(conn: Connection) -> list[dict]:
     items = conn.execute(text('''
         SELECT i.* FROM order_items i JOIN orders o ON o.id = i.order_id
-        WHERE o.status = 'confirmed' AND i.removed_at IS NULL ORDER BY o.confirmed_at, i.id
+        WHERE o.status = 'confirmed' AND i.removed_at IS NULL AND i.quantity > i.cancelled_quantity ORDER BY o.confirmed_at, i.id
     ''')).mappings().all()
     purchased = conn.execute(text('''
         SELECT order_item_id, component_position, SUM(quantity) AS placed
@@ -65,7 +65,9 @@ def order_demands(conn: Connection) -> list[dict]:
         for line in demand_lines(item):
             placed = totals.get((line['order_item_id'], line['component_position']), 0)
             in_stock = stock.get(item['id'], 0) if line['component_position'] == -1 else 0
-            demands.append(line | {'placed': placed, 'stock': in_stock, 'remaining': line['required'] - placed - in_stock})
+            required = line['required'] - item['cancelled_quantity']
+            placed = max(0, placed - item['cancelled_quantity'])
+            demands.append(line | {'required': required, 'placed': placed, 'stock': in_stock, 'remaining': required - placed - in_stock})
     return demands
 
 

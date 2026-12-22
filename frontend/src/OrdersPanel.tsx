@@ -9,12 +9,15 @@ type CustomerOption = { id: number; name: string; instagram: string | null }
 type ProductOption = { id: number; sku: string; name: string; sale_price: number }
 type VariantOption = { id: number; color: string; size: string; style: string; active: boolean; effective_price: number }
 type Line = { id: number; product_id: number; variant_id: number | null; quantity: number; unit_price: number;
-  line_discount: number; notes: string; product_snapshot: { sku: string; name: string; attributes: string[] } }
+  line_discount: number; notes: string; purchased_remaining?: number;
+  product_snapshot: { sku: string; name: string; attributes: string[]; set?: object | null } }
 type Summary = { id: number; status: 'draft' | 'confirmed' | 'completed' | 'cancelled'; customer_name: string;
   customer_instagram: string | null; total_amount: number; confirmed_at: number | null }
 export type Order = Summary & { customer_id: number; notes: string; order_discount: number; required_deposit: number | null;
   received_deposit: number; items: Line[]; version: number; gross_amount: number; line_discount_total: number;
   cancellation: { reason: string; disposition: 'refund' | 'held_outside' | 'forfeit'; amount: number; refund_at: number | null } | null;
+  forfeited_deposit: number;
+  partial_cancellations: { id: number; product_name: string; quantity: number; forfeited_deposit: number; reason: string }[];
   payments: { id: number; amount: number; recorded_at: number }[] }
 type OrderPage = { items: Summary[]; has_more: boolean }
 type TrashItem = Pick<Summary, 'id' | 'customer_name' | 'customer_instagram'> & { trashed_at: number; expires_at: number }
@@ -85,7 +88,7 @@ function OrderCancellation({ order, onSaved }: { order: Order; onSaved: (order: 
     <summary>Hủy toàn bộ đơn</summary>
     <form className="stacked-form" onSubmit={cancel}>
       <label>Lý do hủy<textarea name="reason" rows={2} maxLength={4000} required disabled={pending} /></label>
-      <label>Xử lý cọc đã nhận ({vnd.format(order.received_deposit)})<select value={disposition}
+      <label>Xử lý cọc còn lại ({vnd.format(order.received_deposit - order.forfeited_deposit)})<select value={disposition}
         onChange={(event) => setDisposition(event.target.value as keyof typeof depositDisposition)} disabled={pending}>
         {Object.entries(depositDisposition).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select></label>
@@ -94,6 +97,74 @@ function OrderCancellation({ order, onSaved }: { order: Order; onSaved: (order: 
       {message && <p className="form-error" role="alert">{message}</p>}
       <button type="submit" disabled={pending}>Xác nhận hủy đơn</button>
     </form>
+  </details>
+}
+
+function PartialCancellations({ order, onSaved }: { order: Order; onSaved: (order: Order) => void }) {
+  const [lineId, setLineId] = useState(0)
+  const [count, setCount] = useState(1)
+  const [held, setHeld] = useState(0)
+  const [message, setMessage] = useState('')
+  const [pending, setPending] = useState(false)
+  const [retry, setRetry] = useState<{ fingerprint: string; key: string } | null>(null)
+  const choices = order.items.filter((line) => !line.product_snapshot.set && (line.purchased_remaining ?? 0) > 0)
+  const line = choices.find((row) => row.id === lineId)
+  const remainingDeposit = order.received_deposit - order.forfeited_deposit
+
+  async function cancel(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!line || !window.confirm(`Hủy ${count} món đã đặt và ghi nhận giữ ${vnd.format(held)} tiền cọc?`)) return
+    const form = event.currentTarget
+    const values = new FormData(form)
+    const payload = { version: order.version, order_item_id: line.id, quantity: count, forfeited_deposit: held,
+      remaining_line_discount: Number(values.get('line_discount')), remaining_order_discount: Number(values.get('order_discount')),
+      reason: values.get('reason') }
+    const fingerprint = JSON.stringify(payload)
+    const requestId = retry?.fingerprint === fingerprint ? retry.key : crypto.randomUUID()
+    setRetry({ fingerprint, key: requestId })
+    setPending(true)
+    setMessage('')
+    try {
+      const result = await request<Order>(`/api/orders/${order.id}/partial-cancellations`, write('POST', { ...payload, request_id: requestId }))
+      setLineId(0)
+      setHeld(0)
+      setRetry(null)
+      setMessage('Đã hủy phần hàng đã chọn.')
+      onSaved(result)
+    } catch (failure) {
+      setMessage(failure instanceof Error ? failure.message : 'Không thể hủy phần hàng đã chọn.')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  if (!order.partial_cancellations.length && (order.status !== 'confirmed' || !choices.length)) return null
+  return <details className="workspace-detail">
+    <summary>Hủy một phần hàng đã đặt</summary>
+    {message && <p role="status">{message}</p>}
+    {order.partial_cancellations.length > 0 && <ul>{order.partial_cancellations.map((item) => <li key={item.id}>
+      {item.product_name} · {item.quantity} đã hủy · Giữ cọc {vnd.format(item.forfeited_deposit)} · {item.reason}
+    </li>)}</ul>}
+    {order.status === 'confirmed' && choices.length > 0 && <form className="stacked-form" onSubmit={cancel} key={order.version}>
+      <label>Sản phẩm đã đặt<select value={lineId} onChange={(event) => {
+        setLineId(Number(event.target.value)); setCount(1); setHeld(Math.min(50_000, remainingDeposit))
+      }} disabled={pending}>
+        <option value={0}>Chọn dòng đơn</option>
+        {choices.map((item) => <option key={item.id} value={item.id}>{lineName(item)} · Đã đặt {item.purchased_remaining}</option>)}
+      </select></label>
+      {line && <div className="form-grid" key={line.id}>
+        <label>Số lượng hủy<input type="number" min={1} max={Math.min(line.quantity, line.purchased_remaining ?? 0)} value={count}
+          required onChange={(event) => {
+            const quantity = Number(event.target.value); setCount(quantity); setHeld(Math.min(quantity * 50_000, remainingDeposit))
+          }} /></label>
+        <label>Cọc giữ lại (VND)<input type="number" min={0} max={remainingDeposit} value={held} required
+          onChange={(event) => setHeld(Number(event.target.value))} /></label>
+        <label>Giảm giá còn lại của dòng<input type="number" name="line_discount" min={0} defaultValue={0} required /></label>
+        <label>Giảm giá còn lại toàn đơn<input type="number" name="order_discount" min={0} defaultValue={order.order_discount} required /></label>
+      </div>}
+      <label>Lý do hủy<textarea name="reason" rows={2} maxLength={4000} disabled={pending} required /></label>
+      <button type="submit" disabled={pending || !line}>Xác nhận hủy một phần</button>
+    </form>}
   </details>
 }
 
@@ -450,12 +521,14 @@ export default function OrdersPanel({ openDraft = false }: { openDraft?: boolean
           <div><dt>Tổng tiền hàng sau giảm</dt><dd>{vnd.format(order.total_amount)}</dd></div>
           <div><dt>Cọc theo chính sách</dt><dd>{order.required_deposit === null ? 'Admin xác nhận' : vnd.format(order.required_deposit)}</dd></div>
           <div><dt>Cọc thực nhận</dt><dd>{vnd.format(order.received_deposit)}</dd></div>
+          {order.forfeited_deposit > 0 && <div><dt>Cọc giữ lại do hủy một phần</dt><dd>{vnd.format(order.forfeited_deposit)}</dd></div>}
         </dl>
         <ul>{order.items.map((line) => <li key={line.id}>{lineName(line)} · {line.quantity} × {vnd.format(line.unit_price)}
           {line.line_discount > 0 && ` · Giảm ${vnd.format(line.line_discount)}`}{line.notes && ` · ${line.notes}`}</li>)}</ul>
         {order.notes && <p className="preserve-lines">{order.notes}</p>}
         <OrderPayments key={order.id} order={order} onSaved={saved} />
         <OrderAmendments key={`amend-${order.id}`} order={order} onSaved={saved} />
+        <PartialCancellations key={`partial-${order.id}`} order={order} onSaved={saved} />
         <OrderCancellation key={`cancel-${order.id}`} order={order} onSaved={saved} />
       </div>}
       <details className="workspace-detail" onToggle={(event) => setTrashOpen(event.currentTarget.open)}>

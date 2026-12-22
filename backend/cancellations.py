@@ -52,7 +52,8 @@ def cancel_order(order_id: int, payload: CancellationInput, engine: AdminDatabas
         conn.execute(text('''
             INSERT INTO order_cancellations (order_id, reason, disposition, amount, cancelled_at, refund_at, had_purchases)
             VALUES (:id, :reason, :disposition, :amount, :now, :refund_at, :had_purchases)
-        '''), {'id': order_id, 'reason': payload.reason, 'disposition': payload.disposition, 'amount': order['received_deposit'],
+        '''), {'id': order_id, 'reason': payload.reason, 'disposition': payload.disposition,
+               'amount': order['received_deposit'] - order['forfeited_deposit'],
                'now': now, 'refund_at': refund_at, 'had_purchases': had_purchases})
         conn.execute(text('''
             UPDATE stock_allocations SET released_at = :now WHERE released_at IS NULL

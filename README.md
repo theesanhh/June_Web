@@ -93,6 +93,8 @@ Mục **Kho có sẵn** nhập hàng đã thực nhận và kiểm tra, ghi ngu�
 
 Admin có thể hủy toàn bộ đơn đã chốt trước khi tạo lần giao. Hệ thống lưu quyết định xử lý cọc, giải phóng hàng đã giữ trong kho và ghi tiền hoàn theo ngày thực tế. Lịch sử đặt hàng Trung Quốc của đơn bị hủy vẫn dùng được khi đối chiếu hàng về.
 
+Với sản phẩm lẻ đã đặt, Admin có thể hủy một phần trước khi tạo lần giao, xác nhận cọc giữ lại và nhập lại các khoản giảm còn áp dụng. Khoản giữ cọc làm giảm số có thể trừ khi giao tiếp. Hệ thống giữ nguyên các giao dịch tiền đã nhận và số lượng đặt ban đầu.
+
 Đơn nháp đưa vào thùng rác có thể được khôi phục trong 30 ngày nếu chỗ bản nháp đang trống. Hệ thống dọn bản nháp hết hạn khi có thao tác lưu, bỏ hoặc khôi phục bản nháp tiếp theo.
 
 ## Sao lưu và phục hồi dữ liệu local
