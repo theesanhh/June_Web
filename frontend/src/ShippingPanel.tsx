@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import SetShipmentsPanel from './SetShipmentsPanel'
+import TrackingImport from './TrackingImport'
 import { vnd } from './catalogClient'
 
 type Snapshot = { sku: string; name: string; attributes: string[] }
@@ -69,8 +70,8 @@ function TransportControls({ shipment, pending, update }: {
         void update('dispatch', Object.fromEntries(new FormData(event.currentTarget)))
       }}>
         <div className="form-grid">
-          <label>Hãng vận chuyển<input name="carrier" maxLength={120} required disabled={pending} /></label>
-          <label>Mã vận đơn<input name="tracking_code" maxLength={120} required disabled={pending} /></label>
+          <label>Hãng vận chuyển<input name="carrier" defaultValue={shipment.carrier ?? ''} maxLength={120} required disabled={pending} readOnly={Boolean(shipment.tracking_code)} /></label>
+          <label>Mã vận đơn<input name="tracking_code" defaultValue={shipment.tracking_code ?? ''} maxLength={120} required disabled={pending} readOnly={Boolean(shipment.tracking_code)} /></label>
         </div>
         <button type="submit" disabled={pending}>Xác nhận bàn giao</button>
       </form>}
@@ -287,6 +288,7 @@ export default function ShippingPanel() {
         <h3>Lần giao</h3>
         {shipments && shipments.items.length > 0 && <button type="button" disabled={!exportIds.length || pending}
           onClick={() => void exportExcel()}>Xuất Excel nội bộ{exportIds.length > 0 && ` (${exportIds.length})`}</button>}
+        <TrackingImport onSaved={() => { setReload((value) => value + 1); if (detail) void open(detail.id) }} />
         {shipments?.items.length === 0 && <p>Chưa tạo lần giao.</p>}
         {shipments && shipments.items.length > 0 && <div className="table-scroll"><table>
           <thead><tr><th>Chọn xuất</th><th>Lần giao</th><th>Người nhận</th><th>Trạng thái</th><th>COD</th></tr></thead>
@@ -317,7 +319,7 @@ export default function ShippingPanel() {
             <button type="button" onClick={() => window.print()}>In phiếu soạn</button>
             {detail.status === 'picking' && <button type="button" disabled={pending} onClick={() => void open(detail.id, 'pack')}>Đã đóng gói</button>}
           </div>
-          <TransportControls key={detail.id} shipment={detail} pending={pending} update={(action, payload) => open(detail.id, action, payload)} />
+          <TransportControls key={`${detail.id}:${detail.tracking_code || ''}`} shipment={detail} pending={pending} update={(action, payload) => open(detail.id, action, payload)} />
         </div>}
       </div>
     </section>

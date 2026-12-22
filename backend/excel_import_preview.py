@@ -34,23 +34,27 @@ def preview_cell(cell) -> str | int | float | bool | None:
     return value
 
 
+def check_excel_package(stream: BytesIO) -> int:
+    with ZipFile(stream) as package:
+        entries = package.infolist()
+        if len(entries) > MAX_ZIP_ENTRIES or sum(entry.file_size for entry in entries) > MAX_EXPANDED_BYTES:
+            raise HTTPException(status_code=413, detail='File Excel quá lớn sau khi giải nén.')
+        if any(entry.flag_bits & 1 for entry in entries):
+            raise HTTPException(status_code=422, detail='Chọn bản Excel có thể mở trực tiếp để xem trước.')
+        names = {entry.filename for entry in entries}
+        if len(names) != len(entries) or '[Content_Types].xml' not in names or 'xl/workbook.xml' not in names:
+            raise HTTPException(status_code=422, detail='Chọn file .xlsx hợp lệ.')
+        if any(name.casefold().endswith('/vbaproject.bin') for name in names):
+            raise HTTPException(status_code=422, detail='Chọn bản .xlsx chưa chứa macro.')
+        media_count = sum(name.startswith('xl/media/') and not name.endswith('/') for name in names)
+    stream.seek(0)
+    return media_count
+
+
 def inspect_workbook(content: bytes) -> dict:
     stream = BytesIO(content)
     try:
-        with ZipFile(stream) as package:
-            entries = package.infolist()
-            if len(entries) > MAX_ZIP_ENTRIES or sum(entry.file_size for entry in entries) > MAX_EXPANDED_BYTES:
-                raise HTTPException(status_code=413, detail='File Excel quá lớn sau khi giải nén.')
-            if any(entry.flag_bits & 1 for entry in entries):
-                raise HTTPException(status_code=422, detail='Chọn bản Excel có thể mở trực tiếp để xem trước.')
-            names = {entry.filename for entry in entries}
-            if len(names) != len(entries) or '[Content_Types].xml' not in names or 'xl/workbook.xml' not in names:
-                raise HTTPException(status_code=422, detail='Chọn file .xlsx hợp lệ.')
-            if any(name.casefold().endswith('/vbaproject.bin') for name in names):
-                raise HTTPException(status_code=422, detail='Chọn bản .xlsx chưa chứa macro.')
-            media_count = sum(name.startswith('xl/media/') and not name.endswith('/') for name in names)
-
-        stream.seek(0)
+        media_count = check_excel_package(stream)
         with closing(load_workbook(stream, read_only=True, data_only=False, keep_links=False)) as workbook:
             sheets = []
             for sheet in workbook.worksheets[:50]:
@@ -65,11 +69,15 @@ def inspect_workbook(content: bytes) -> dict:
         raise HTTPException(status_code=422, detail='Không thể đọc file .xlsx này.') from error
 
 
-@router.post('/preview')
-async def preview_import(request: Request):
+async def excel_body(request: Request) -> bytes:
     data = bytearray()
     async for chunk in request.stream():
         if len(data) + len(chunk) > MAX_FILE_BYTES:
             raise HTTPException(status_code=413, detail='File Excel phải dưới 16 MB.')
         data.extend(chunk)
-    return await run_in_threadpool(inspect_workbook, bytes(data))
+    return bytes(data)
+
+
+@router.post('/preview')
+async def preview_import(request: Request):
+    return await run_in_threadpool(inspect_workbook, await excel_body(request))

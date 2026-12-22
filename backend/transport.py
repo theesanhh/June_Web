@@ -55,6 +55,8 @@ def dispatch(shipment_id: int, payload: Handover, engine: AdminDatabase):
                 raise HTTPException(status_code=409, detail='Lần giao đã dùng mã vận đơn khác.')
             if shipment['service_pending']:
                 raise HTTPException(status_code=409, detail='Phải hoàn thành dịch vụ ngoài trước khi bàn giao.')
+            if shipment['tracking_code'] and (shipment['carrier'], shipment['tracking_code']) != (payload.carrier, payload.tracking_code):
+                raise HTTPException(status_code=409, detail='Thông tin bàn giao phải khớp mã vận đơn đã lưu từ Excel.')
             conn.execute(text('''
                 UPDATE shipments SET status = 'dispatched', carrier = :carrier, tracking_code = :tracking_code,
                     dispatched_at = :now WHERE id = :id

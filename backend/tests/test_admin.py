@@ -388,7 +388,7 @@ def test_shipping_quote_split_discount_and_ready_quantity(client: TestClient):
     assert client.post(f'{path}/{shipment_id}/pack').json()['status'] == 'packed'
     assert client.post(export_path, json=export_request).status_code == 409
 
-    handover = {'carrier': 'Hãng thử', 'tracking_code': 'TRACK-01'}
+    handover = {'carrier': 'Hãng thử', 'tracking_code': '00001'}
     assert client.post(f'{path}/{shipment_id}/dispatch', json=handover).status_code == 409
     assert client.post(f'{path}/{shipment_id}/service-completed').json()['service_pending'] is False
     exported = client.post(export_path, json=export_request)
@@ -396,6 +396,22 @@ def test_shipping_quote_split_discount_and_ready_quantity(client: TestClient):
     with closing(load_workbook(BytesIO(exported.content), read_only=True)) as book:
         assert book['Lần giao nội bộ']['A2'].value == shipment_id
         assert book['Lần giao nội bộ']['C2'].value == '+84912345678'
+    with closing(load_workbook(BytesIO(exported.content))) as book, BytesIO() as spreadsheet:
+        book['Lần giao nội bộ']['F2'] = handover['carrier']
+        book['Lần giao nội bộ']['G2'] = handover['tracking_code']
+        book.save(spreadsheet)
+        uploaded = spreadsheet.getvalue()
+    tracking = '/api/import/tracking'
+    tracking_preview = client.post(f'{tracking}/preview', content=uploaded)
+    assert tracking_preview.status_code == 200 and tracking_preview.json()['ready'] == 1
+    assert client.get(f'{path}/{shipment_id}').json()['tracking_code'] is None
+    assert client.post(f'{tracking}/apply', content=uploaded, headers={'X-June-File-Hash': 'changed'}).status_code == 409
+    headers = {'X-June-File-Hash': tracking_preview.json()['file_hash']}
+    assert client.post(f'{tracking}/apply', content=uploaded, headers=headers).json()['updated'] == 1
+    assert client.post(f'{tracking}/apply', content=uploaded, headers=headers).json()['updated'] == 0
+    imported = client.get(f'{path}/{shipment_id}').json()
+    assert imported['status'] == 'packed' and imported['tracking_code'] == '00001'
+    assert client.post(f'{path}/{shipment_id}/dispatch', json={**handover, 'tracking_code': 'DIFFERENT'}).status_code == 409
     assert client.post(export_path, json=export_request).status_code == 200
     reexport = {**export_request, 'request_id': str(uuid4())}
     assert client.post(export_path, json=reexport).json()['detail']['code'] == 'reexport_required'

@@ -91,6 +91,8 @@ Admin có thể nhập hãng và mã vận đơn, bàn giao kiện đã đóng g
 
 Nút **Xuất Excel nội bộ** nhận các lần giao Admin chọn. Lần giao cần đủ thông tin, đã đóng gói và hoàn thành dịch vụ ngoài. Xuất lại cần xác nhận và từng lượt xuất được lưu lịch sử. File này phục vụ đối chiếu nội bộ của June.
 
+Điền cột **Hãng** và **Mã vận đơn** trong file đã xuất để lưu nhiều mã cùng lúc. June OMS hiển thị kết quả xem trước và giữ lần giao ở bước đóng gói cho đến khi Admin xác nhận đã bàn giao. Dùng định dạng văn bản cho mã có số 0 ở đầu.
+
 Số lần bom trong hồ sơ khách chỉ thay đổi khi Admin xác nhận trên lần giao thất bại hoặc đã hoàn. Trường hợp ghi nhận lỗi do hãng không tăng số lần bom. Admin có thể sửa quyết định và xem lịch sử trong hồ sơ khách.
 
 Mục **Tài chính** ghi doanh thu tiền hàng khi giao thành công và ghi dòng tiền COD vào ngày hãng thực trả. Admin có thể đối soát nhiều vận đơn cùng hãng và xác nhận chênh lệch. Báo cáo mặc định lấy bảy ngày theo giờ Việt Nam. Phí ship và dịch vụ ngoài đang được hiển thị trong lần giao riêng với doanh thu hàng hóa.
