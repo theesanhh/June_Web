@@ -156,7 +156,7 @@ export default function InventoryPanel() {
             {Object.entries(sources).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select></label>
           {source === 'returned' && <label>Mã lần giao đã hoàn<input name="shipment" type="number" min={1} required /></label>}
-          {source === 'cancelled' && <label>Mã đơn đã hủy<input name="cancelled_order" type="number" min={1} required /></label>}
+          {source === 'cancelled' && <label>Mã đơn chứa hàng hủy<input name="cancelled_order" type="number" min={1} required /></label>}
           <label>Tình trạng<select value={condition} onChange={(event) => setCondition(event.target.value as keyof typeof conditions)}>
             {Object.entries(conditions).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
           </select></label>
@@ -185,7 +185,7 @@ export default function InventoryPanel() {
         <h3>Lô #{lot.id} · {lotLabel(lot)}</h3>
         <p>{conditions[lot.condition]} · Có thể bán {lot.available}</p>
         {lot.returned_shipment_id && <p>Hàng hoàn từ lần giao #{lot.returned_shipment_id}</p>}
-        {lot.cancelled_order_id && <p>Hàng đã kiểm của đơn hủy #{lot.cancelled_order_id}</p>}
+        {lot.cancelled_order_id && <p>Hàng hủy đã kiểm từ đơn #{lot.cancelled_order_id}</p>}
         {lot.notes && <p className="preserve-lines">{lot.notes}</p>}
         {candidates.length > 0 && <form className="stacked-form" onSubmit={reserve}>
           <label>Giữ cho đơn chờ hàng<select value={lineId} onChange={(event) => setLineId(Number(event.target.value))}>

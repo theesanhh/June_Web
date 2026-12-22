@@ -741,9 +741,15 @@ def test_partial_cancellation_retains_deposit_without_recording_new_cash(client:
     assert client.get('/api/finance/summary').json()['cash_in'] == 150_000
     assert client.get('/api/procurement/demand').json() == []
 
-    assert client.post(f"/api/procurement/batches/{batch['id']}/receipts", json={'request_id': str(uuid4()), 'lines': [
-        {'order_item_id': item, 'purchase_position': -1, 'received_position': -1, 'good': 3},
-    ]}).status_code == 201
+    receipts = f"/api/procurement/batches/{batch['id']}/receipts"
+    received = {'order_item_id': item, 'purchase_position': -1, 'received_position': -1, 'good': 2}
+    assert client.post(receipts, json={'request_id': str(uuid4()), 'lines': [received]}).status_code == 201
+    lot = {'request_id': str(uuid4()), 'product_id': product['id'], 'cancelled_order_id': draft['id'], 'source': 'cancelled',
+           'condition': 'normal', 'quantity': 1, 'resale_price': 200_000, 'inspected': True}
+    assert client.post('/api/inventory', json=lot).status_code == 409
+    assert client.post(receipts, json={'request_id': str(uuid4()), 'lines': [{**received, 'good': 1}]}).status_code == 201
+    assert client.post('/api/inventory', json=lot).status_code == 201
+    assert client.post('/api/inventory', json={**lot, 'request_id': str(uuid4())}).status_code == 409
     assert client.get('/api/shipments/ready').json()[0]['ready'] == 2
     quote = {'items': [{'order_item_id': item, 'quantity': 2}], 'shipping_fee': 18_000, 'deposit_applied': 100_000}
     assert client.post('/api/shipments/quote', json=quote).json()['deposit_exceeds_recorded'] is False

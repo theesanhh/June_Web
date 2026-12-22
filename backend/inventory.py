@@ -9,6 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
 from backend.auth import AdminDatabase
+from backend.cancelled_stock import enforce_cancelled_source
 from backend.catalog import Amount, find_product
 from backend.orders import Reference
 from backend.variants import find_variant
@@ -67,30 +68,6 @@ def lot_detail(conn: Connection, lot_id: int) -> dict:
     if row is None:
         raise HTTPException(status_code=404, detail='Không tìm thấy lô hàng trong kho.')
     return dict(row) | {'available': row['remaining'] if row['condition'] != 'damaged' else 0}
-
-
-def enforce_cancelled_source(conn: Connection, values: dict, quantity: int) -> None:
-    received = conn.execute(text('''
-        SELECT i.product_id, i.variant_id, i.product_snapshot, l.purchase_position, l.received_position,
-               l.good + l.damaged AS physical_quantity
-        FROM goods_receipt_lines l JOIN order_items i ON i.id = l.order_item_id
-        JOIN orders o ON o.id = i.order_id WHERE o.id = :cancelled_order_id AND o.status = 'cancelled'
-    '''), values).mappings().all()
-    matched = 0
-    for row in received:
-        variant = (row['product_id'], row['variant_id'])
-        position = max(row['purchase_position'], row['received_position'])
-        if position >= 0:
-            part = json.loads(row['product_snapshot'])['set']['components'][position]
-            variant = (part['product_id'], part['variant_id'])
-        if variant == (values['product_id'], values['variant_id']):
-            matched += row['physical_quantity']
-    checked = conn.execute(text('''
-        SELECT COALESCE(SUM(quantity), 0) FROM stock_lots WHERE cancelled_order_id = :cancelled_order_id
-            AND product_id = :product_id AND variant_id IS :variant_id
-    '''), values).scalar_one()
-    if quantity > matched - checked:
-        raise HTTPException(status_code=409, detail='Chỉ nhập số lượng đã nhận và kiểm cho đơn hủy, trong phần chưa đưa vào kho.')
 
 
 @router.get('')
