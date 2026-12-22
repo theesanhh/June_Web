@@ -410,7 +410,7 @@ function DraftEditor({ draft, onSaved, onClose, onDiscarded }: {
   )
 }
 
-export default function OrdersPanel({ openDraft = false }: { openDraft?: boolean }) {
+export default function OrdersPanel({ openDraft = false, focusOrder = null }: { openDraft?: boolean; focusOrder?: number | null }) {
   const [page, setPage] = useState<OrderPage | null>(null)
   const [offset, setOffset] = useState(0)
   const [view, setView] = useState<{ mode: 'closed' | 'loading' } | { mode: 'open'; order: Order | null }>({ mode: 'closed' })
@@ -422,16 +422,17 @@ export default function OrdersPanel({ openDraft = false }: { openDraft?: boolean
   const [exportStatus, setExportStatus] = useState('all')
 
   useEffect(() => {
-    if (!openDraft) return
+    const target = focusOrder !== null ? String(focusOrder) : openDraft ? 'draft' : null
+    if (target === null) return
     const controller = new AbortController()
     setView({ mode: 'loading' })
-    request<Order | null>('/api/orders/draft', { signal: controller.signal }).then((draft) => {
-      if (!controller.signal.aborted) setView({ mode: 'open', order: draft })
+    request<Order | null>(`/api/orders/${target}`, { signal: controller.signal }).then((order) => {
+      if (!controller.signal.aborted) setView({ mode: 'open', order })
     }).catch((failure: Error) => {
       if (!controller.signal.aborted) { setError(failure.message); setView({ mode: 'closed' }) }
     })
     return () => controller.abort()
-  }, [openDraft])
+  }, [openDraft, focusOrder])
 
   useEffect(() => {
     const controller = new AbortController()

@@ -953,7 +953,11 @@ def test_mapped_historical_import_preserves_missing_deposits_and_avoids_duplicat
     saved = client.get(f'{endpoint}/orders').json()['items']
     assert len(saved) == 2 and saved[1]['deposit'] is None and saved[1]['ordered_on'] == '2025-10-10'
     assert saved[0]['source_status'] == 'Chưa rõ'
-    assert len(client.get('/api/customers').json()['items']) == 1
+    customers = client.get('/api/customers').json()['items']
+    assert len(customers) == 1
+    customer_history = f"/api/customers/{customers[0]['id']}/purchases"
+    assert len(client.get(customer_history, params={'kind': 'archived'}).json()['items']) == 2
+    assert client.get(customer_history).json()['items'] == []
     assert client.get('/api/orders').json()['items'] == []
     assert client.get('/api/procurement/demand').json() == []
     assert client.get('/api/finance/summary').json()['cash_in'] == 0
@@ -963,3 +967,13 @@ def test_mapped_historical_import_preserves_missing_deposits_and_avoids_duplicat
         modified = buffer.getvalue()
     candidates = client.post(f'{endpoint}/preview', content=modified, headers=headers).json()['counts']
     assert candidates['possible_duplicate'] == 2 and candidates['ready'] == 0
+
+    product = client.post('/api/products', json={'sku': 'H-LIVE', 'name': 'Hàng mới', 'sale_price': 100_000}).json()
+    draft = client.put('/api/orders/draft', json={'customer_id': customers[0]['id'], 'items': [
+        {'product_id': product['id'], 'quantity': 1, 'unit_price': 100_000},
+    ]}).json()
+    assert client.get(customer_history).json()['items'] == []
+    assert client.post(f"/api/orders/{draft['id']}/confirm", json={'version': draft['version'], 'received_deposit': 0}).status_code == 200
+    items = client.get(customer_history).json()['items']
+    assert len(items) == 1 and items[0]['id'] == draft['id'] and items[0]['total_amount'] == 100_000
+    assert len(client.get(customer_history, params={'kind': 'archived'}).json()['items']) == 2

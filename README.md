@@ -49,7 +49,7 @@ Khi sửa giao diện, giữ FastAPI chạy và mở PowerShell thứ hai trong 
 
 Trang **Tổng quan** hiển thị bảy ngày gần nhất, số lần giao và bom đã xác nhận, các việc đang chờ và xếp hạng theo số món đã giao. Nút **Thêm đơn hàng mới** mở bản nháp đang có. Admin có thể đổi thứ tự và ẩn từng mục trong trình duyệt đang dùng.
 
-Mục **Khách hàng** hỗ trợ tạo và tìm hồ sơ, cập nhật Instagram, lưu nhiều địa chỉ giao hàng và xem lịch sử. Khi hai hồ sơ có cùng số điện thoại người mua, Admin có thể xác nhận liên kết để xem chung địa chỉ và lịch sử, rồi tách lại khi cần.
+Mục **Khách hàng** hỗ trợ tạo và tìm hồ sơ, cập nhật Instagram, lưu nhiều địa chỉ giao hàng và xem lịch sử. Khi hai hồ sơ có cùng số điện thoại người mua, Admin có thể xác nhận liên kết để xem chung địa chỉ và lịch sử, rồi tách lại khi cần. Trong hồ sơ có thể tra đơn đã chốt và đơn lưu trữ nhập từ Excel, hoặc mở thẳng đơn đang quản lý.
 
 Admin cấp hoặc thu hồi quyền miễn cọc cho khách có đơn hoàn thành trong ba tháng gần đây. Có tùy chọn riêng cho set giá trị cao. Quyền hết hạn sau ba tháng kể từ đơn hoàn thành gần nhất và hệ thống kiểm tra lại mức cọc khi chốt đơn.
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import CustomerPurchases from './CustomerPurchases'
 
 type Customer = { id: number; name: string; instagram: string | null; buyer_phone: string | null; notes: string; version: number }
 type Address = { id: number; customer_id: number; recipient_name: string; recipient_phone: string | null; address: string; version: number }
@@ -207,7 +208,7 @@ const historyLabels: Record<string, string> = {
   deposit_exemption: 'Cập nhật quyền miễn cọc',
 }
 
-export default function CustomersPanel() {
+export default function CustomersPanel({ onOpenOrder }: { onOpenOrder: (id: number) => void }) {
   const [search, setSearch] = useState('')
   const [offset, setOffset] = useState(0)
   const [list, setList] = useState<CustomerList | null>(null)
@@ -323,6 +324,7 @@ export default function CustomersPanel() {
           {detail.instagram && <p><a href={`https://www.instagram.com/${detail.instagram}/`} target="_blank" rel="noreferrer">@{detail.instagram}</a></p>}
           {detail.notes && <p className="preserve-lines">{detail.notes}</p>}
           <p>Số lần bom đã xác nhận {detail.bom_count}</p>
+          <CustomerPurchases key={`purchases-${detail.id}`} customerId={detail.id} onOpenOrder={onOpenOrder} />
           <DepositExemption key={`exemption-${detail.id}`} id={detail.id} status={detail.deposit_exemption}
             onSaved={() => setRefresh((value) => value + 1)} />
           <button type="button" onClick={() => setEditing(true)}>Sửa hồ sơ</button>
