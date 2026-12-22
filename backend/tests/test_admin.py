@@ -843,3 +843,34 @@ def test_ship_set_component_then_apply_remaining_set_value(client: TestClient):
     assert client.post(f'{second_path}/delivered').status_code == 200
     assert client.get(order).json()['status'] == 'completed'
     assert client.get('/api/finance/summary').json()['merchandise_revenue'] == 520_000
+
+
+def test_one_china_parcel_can_link_receipts_from_multiple_batches(client: TestClient):
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    customer = client.post('/api/customers', json={'name': 'Khách nhiều đợt'}).json()
+    product = client.post('/api/products', json={'name': 'Hàng theo kiện', 'sku': 'K-01', 'sale_price': 150_000}).json()
+    draft = client.put('/api/orders/draft', json={'customer_id': customer['id'], 'items': [
+        {'product_id': product['id'], 'quantity': 2, 'unit_price': 150_000},
+    ]}).json()
+    assert client.post(f"/api/orders/{draft['id']}/confirm", json={'version': draft['version'], 'received_deposit': 0}).status_code == 200
+    item = draft['items'][0]['id']
+    batches = []
+    for code in ('CN-BOX-1', 'cn-box-1'):
+        response = client.post('/api/procurement/batches', json={'request_id': str(uuid4()), 'allocations': [
+            {'order_item_id': item, 'component_position': -1, 'quantity': 1},
+        ]})
+        assert response.status_code == 201
+        batch = response.json()['id']
+        batches.append(batch)
+        assert client.post(f'/api/procurement/batches/{batch}/receipts', json={'request_id': str(uuid4()), 'parcel_code': code,
+            'lines': [{'order_item_id': item, 'purchase_position': -1, 'received_position': -1, 'good': 1}],
+        }).status_code == 201
+    found = client.get('/api/procurement/parcels', params={'q': 'BOX'}).json()['items']
+    assert len(found) == 1 and found[0]['batches'] == 2 and found[0]['weight_grams'] is None
+    path = f"/api/procurement/parcels/{found[0]['id']}"
+    detail = client.get(path).json()
+    assert [receipt['batch_id'] for receipt in detail['receipts']] == batches
+    edit = {'version': detail['version'], 'weight_grams': 1250, 'notes': 'Cân cả kiện'}
+    assert client.put(path, json=edit).json()['weight_grams'] == 1250
+    assert client.put(path, json=edit).status_code == 409

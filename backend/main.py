@@ -17,6 +17,7 @@ from backend.backup_routes import router as backup_router
 from backend.bom import router as bom_router
 from backend.cancellations import router as cancellations_router
 from backend.catalog import router as catalog_router
+from backend.china_parcels import router as china_parcels_router
 from backend.customers import router as customers_router
 from backend.dashboard import router as dashboard_router
 from backend.database import ROOT, database_path, open_database
@@ -99,6 +100,7 @@ def create_app(db_path: Path | None = None, dist_dir: Path | None = None) -> Fas
     app.include_router(product_sets_router)
     app.include_router(orders_router)
     app.include_router(procurement_router)
+    app.include_router(china_parcels_router)
     app.include_router(supplier_shortages_router)
     app.include_router(surplus_purchases_router)
     app.include_router(receiving_router)

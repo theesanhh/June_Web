@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import ChinaParcelsPanel from './ChinaParcelsPanel'
 import ReceivingPanel from './ReceivingPanel'
 import SupplierShortagesPanel from './SupplierShortagesPanel'
 import { InspectSurplus, PlaceSurplus, type Surplus } from './SurplusPurchasesPanel'
@@ -90,6 +91,7 @@ export default function ProcurementPanel() {
       {error && <p role="alert" className="form-error">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       <PlaceSurplus onSaved={(id) => { setOffset(0); setRefresh((value) => value + 1); void open(id) }} />
+      <ChinaParcelsPanel refresh={refresh} onOpenBatch={(id) => void open(id)} />
       {groups === null && !error && <p role="status">Đang tải nhu cầu…</p>}
       {groups?.length === 0 && <p>Đã đặt đủ hàng cho các đơn đã chốt.</p>}
       {groups && groups.length > 0 && <form className="stacked-form" onSubmit={save}>
@@ -139,7 +141,8 @@ export default function ProcurementPanel() {
             {line.shortage > 0 && ` · Nhà cung cấp không giao ${line.shortage}`}</li>)}</ul>
           {detail.allocations.length > 0 && <SupplierShortagesPanel key={`shortage-${detail.id}`} batchId={detail.id} allocations={detail.allocations}
             onSaved={() => { setRefresh((value) => value + 1); void open(detail.id) }} />}
-          {detail.allocations.length > 0 && <ReceivingPanel key={`${detail.id}:${detail.allocations.reduce((sum, line) => sum + line.shortage, 0)}`} batchId={detail.id} />}
+          {detail.allocations.length > 0 && <ReceivingPanel key={`${detail.id}:${detail.allocations.reduce((sum, line) => sum + line.shortage, 0)}`}
+            batchId={detail.id} onSaved={() => setRefresh((value) => value + 1)} />}
           {detail.surplus.map((item) => <InspectSurplus item={item} key={item.id} onSaved={() => void open(detail.id)} />)}
         </div>}
       </div>

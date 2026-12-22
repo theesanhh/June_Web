@@ -112,11 +112,16 @@ def record_receipt(batch_id: int, payload: ReceiptInput, engine: AdminDatabase):
         for item in values['lines']:
             if item['good'] + item['damaged'] > expected.get(target_key(item), 0):
                 raise HTTPException(status_code=409, detail='Số lượng nhận vượt số còn chờ. Hãy kiểm lại hàng và tải lại.')
+        now = int(time.time())
+        if payload.parcel_code:
+            conn.execute(text('''
+                INSERT INTO china_parcels (code, first_received_at) VALUES (:code, :time) ON CONFLICT(code) DO NOTHING
+            '''), {'code': payload.parcel_code, 'time': now})
         result = conn.execute(text('''
             INSERT INTO goods_receipts (batch_id, request_id, request_payload, parcel_code, notes, received_at)
             VALUES (:batch, :key, :payload, :parcel, :notes, :time)
         '''), {'batch': batch_id, 'key': request_id, 'payload': fingerprint, 'parcel': payload.parcel_code,
-               'notes': payload.notes, 'time': int(time.time())})
+               'notes': payload.notes, 'time': now})
         receipt_id = result.lastrowid
         conn.execute(text('''
             INSERT INTO goods_receipt_lines (receipt_id, order_item_id, purchase_position, received_position, good, damaged)

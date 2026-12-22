@@ -79,6 +79,8 @@ Khi nhà cung cấp xác nhận không giao, Admin ghi nhận phần thiếu nga
 
 Mở một đợt đặt để kiểm hàng theo từng phần hàng về, nhập mã kiện và ghi riêng số lượng tốt hoặc lỗi. Set đặt nguyên được tách thành các món vật lý khi kiểm hàng.
 
+Mục **Kiện hàng Trung Quốc** gom phiếu kiểm cùng mã kiện từ nhiều đợt đặt. Admin lưu tổng khối lượng cho cả kiện và xem các đợt, phiếu kiểm liên quan.
+
 **Đặt dư cho kho** ghi đợt đặt riêng cho sản phẩm lẻ và biến thể. Mở đợt đó để xác nhận phần thực nhận, ghi tình trạng và nhập kho. Số đặt dư chỉ có thể phân bổ cho khách sau khi Admin nhập kho và chọn dòng đơn cần giữ hàng.
 
 Mục **Soạn hàng** chọn số lượng từ hàng tốt đã kiểm, hỗ trợ giao một phần theo yêu cầu của khách và gộp đơn của cùng khách. Admin chọn địa chỉ, nhập phí và khoản trừ cọc để tính COD, sau đó in phiếu soạn và xác nhận đóng gói.

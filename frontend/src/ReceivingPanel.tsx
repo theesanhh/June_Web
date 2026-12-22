@@ -10,7 +10,7 @@ type Quantities = { good: number; damaged: number }
 
 const keyOf = (item: Target) => `${item.order_item_id}:${item.purchase_position}:${item.received_position}`
 
-export default function ReceivingPanel({ batchId }: { batchId: number }) {
+export default function ReceivingPanel({ batchId, onSaved }: { batchId: number; onSaved: () => void }) {
   const base = `/batches/${batchId}/receipts`
   const [data, setData] = useState<Inspection | null>(null)
   const [entered, setEntered] = useState<Record<string, Quantities>>({})
@@ -60,6 +60,7 @@ export default function ReceivingPanel({ batchId }: { batchId: number }) {
       form.reset()
       setReload((value) => value + 1)
       setMessage(`Đã lưu phiếu kiểm hàng #${result.id}.`)
+      onSaved()
     } catch (failure) {
       setMessage(failure instanceof Error ? failure.message : 'Không thể lưu phiếu kiểm hàng.')
     } finally {
