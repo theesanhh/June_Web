@@ -109,8 +109,8 @@ def amend_order(order_id: int, payload: Amendment, engine: AuthDatabase):
             conn.execute(text('UPDATE order_items SET removed_at = :now WHERE id = :id'), {'id': old['id'], 'now': int(time.time())})
         if replacement:
             conn.execute(text('''
-                INSERT INTO order_items (order_id, product_id, variant_id, product_snapshot, quantity, unit_price, line_discount, notes)
-                VALUES (:order, :product_id, :variant_id, :snapshot, :quantity, :unit_price, :line_discount, :notes)
+                INSERT INTO order_items (order_id, product_id, variant_id, product_snapshot, quantity, unit_price, line_discount, notes, sale_class)
+                VALUES (:order, :product_id, :variant_id, :snapshot, :quantity, :unit_price, :line_discount, :notes, :sale_class)
             '''), replacement | {'order': order_id, 'snapshot': json.dumps(replacement['product_snapshot'], ensure_ascii=False)})
         conn.execute(text('''
             UPDATE orders SET order_discount = :discount, required_deposit = :required, version = version + 1 WHERE id = :id

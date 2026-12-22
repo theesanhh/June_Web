@@ -446,6 +446,7 @@ def test_shipping_quote_split_discount_and_ready_quantity(client: TestClient):
     assert client.post(settle, json={**payout, 'request_id': str(uuid4()), 'confirm_difference': True}).status_code == 409
     after = client.get('/api/finance/summary').json()
     assert after['merchandise_revenue'] == 330_000 and after['cash_in'] == 490_000 and after['pending_cod'] == 0
+    assert after['revenue_by_class'] == {'normal': 330_000, 'sale': 0, 'unclassified': 0}
     total = client.get('/api/dashboard').json()
     assert total['work']['delivered'] == 2 and total['money']['merchandise_revenue'] == 330_000
     assert total['products'][0]['units'] == 3 and total['customers'][0]['id'] == customer['id']
@@ -810,7 +811,7 @@ def test_ship_set_component_then_apply_remaining_set_value(client: TestClient):
         {'product_id': shirt['id'], 'quantity': 1}, {'product_id': pants['id'], 'quantity': 1},
     ]}).status_code == 200
     draft = client.put('/api/orders/draft', json={'customer_id': customer['id'], 'order_discount': 20_000, 'items': [
-        {'product_id': kit['id'], 'quantity': 1, 'unit_price': 600_000, 'line_discount': 60_000},
+        {'product_id': kit['id'], 'quantity': 1, 'unit_price': 600_000, 'line_discount': 60_000, 'sale_class': 'sale'},
     ]}).json()
     order = f"/api/orders/{draft['id']}"
     assert client.post(f'{order}/confirm', json={'version': draft['version'], 'received_deposit': 0}).status_code == 200
@@ -858,7 +859,9 @@ def test_ship_set_component_then_apply_remaining_set_value(client: TestClient):
     assert client.post(f'{second_path}/dispatch', json={'carrier': 'Hãng thử', 'tracking_code': 'SET-2'}).status_code == 200
     assert client.post(f'{second_path}/delivered').status_code == 200
     assert client.get(order).json()['status'] == 'completed'
-    assert client.get('/api/finance/summary').json()['merchandise_revenue'] == 520_000
+    finance = client.get('/api/finance/summary').json()
+    assert finance['merchandise_revenue'] == 520_000
+    assert finance['revenue_by_class'] == {'normal': 0, 'sale': 520_000, 'unclassified': 0}
 
 
 def test_one_china_parcel_can_link_receipts_from_multiple_batches(client: TestClient):
@@ -890,3 +893,29 @@ def test_one_china_parcel_can_link_receipts_from_multiple_batches(client: TestCl
     edit = {'version': detail['version'], 'weight_grams': 1250, 'notes': 'Cân cả kiện'}
     assert client.put(path, json=edit).json()['weight_grams'] == 1250
     assert client.put(path, json=edit).status_code == 409
+
+
+def test_mixed_order_revenue_apportions_discount_by_net_line_value(client: TestClient):
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    customer = client.post('/api/customers', json={'name': 'Khách mua hàng sale'}).json()
+    product = client.post('/api/products', json={'sku': 'CLASS-01', 'name': 'Áo', 'sale_price': 200_000}).json()
+    lines = [
+        {'product_id': product['id'], 'quantity': 1, 'unit_price': 101, 'sale_class': 'normal'},
+        {'product_id': product['id'], 'quantity': 1, 'unit_price': 203, 'line_discount': 3, 'sale_class': 'sale'},
+    ]
+    draft = client.put('/api/orders/draft', json={'customer_id': customer['id'], 'order_discount': 100, 'items': lines}).json()
+    order = client.post(f"/api/orders/{draft['id']}/confirm", json={'version': draft['version'], 'received_deposit': 0}).json()
+    with client.app.state.engine.begin() as conn:
+        shipment = conn.execute(text('''
+            INSERT INTO shipments (request_id, request_payload, status, recipient_name, recipient_phone, address,
+                                   service_pending, amounts, created_at, delivered_at)
+            VALUES (:key, '{}', 'delivered', 'Người nhận', '0912345678', 'Địa chỉ thử', 0, :amounts, :now, :now)
+        '''), {'key': str(uuid4()), 'now': int(time.time()), 'amounts': '{"cod":0}'}).lastrowid
+        conn.execute(text('INSERT INTO shipment_items VALUES (:shipment, :item, 1, :discount)'),
+                     [{'shipment': shipment, 'item': item['id'], 'discount': item['line_discount']} for item in order['items']])
+        conn.execute(text('INSERT INTO shipment_order_discounts VALUES (:shipment, :order, 100)'),
+                     {'shipment': shipment, 'order': order['id']})
+    report = client.get('/api/finance/summary').json()
+    assert report['merchandise_revenue'] == 201
+    assert report['revenue_by_class'] == {'normal': 68, 'sale': 133, 'unclassified': 0}

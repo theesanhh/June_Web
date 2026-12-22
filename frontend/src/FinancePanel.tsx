@@ -3,7 +3,8 @@ import type { FormEvent } from 'react'
 import { vnd } from './catalogClient'
 
 type Summary = { start: string; end: string; merchandise_revenue: number; deposited: number; paid_cod: number;
-  cash_in: number; pending_cod: number; refunds: number; net_cash: number }
+  cash_in: number; pending_cod: number; refunds: number; net_cash: number;
+  revenue_by_class: { normal: number; sale: number; unclassified: number } }
 type Outstanding = { id: number; carrier: string; tracking_code: string; delivered_at: number; cod: number }
 type Settlement = { id: number; carrier: string; expected: number; received: number; difference: number;
   received_at: number; notes: string }
@@ -102,6 +103,10 @@ export default function FinancePanel() {
         </form>
         <dl>
           <div><dt>Doanh thu hàng hóa đã giao</dt><dd>{vnd.format(summary.merchandise_revenue)}</dd></div>
+          <div><dt>Doanh thu hàng thường</dt><dd>{vnd.format(summary.revenue_by_class.normal)}</dd></div>
+          <div><dt>Doanh thu hàng sale</dt><dd>{vnd.format(summary.revenue_by_class.sale)}</dd></div>
+          {summary.revenue_by_class.unclassified !== 0 &&
+            <div><dt>Doanh thu dòng cũ chưa phân loại</dt><dd>{vnd.format(summary.revenue_by_class.unclassified)}</dd></div>}
           <div><dt>Cọc và thanh toán trước thực nhận</dt><dd>{vnd.format(summary.deposited)}</dd></div>
           <div><dt>COD hãng đã chuyển</dt><dd>{vnd.format(summary.paid_cod)}</dd></div>
           <div><dt>Tổng tiền vào được ghi nhận</dt><dd>{vnd.format(summary.cash_in)}</dd></div>

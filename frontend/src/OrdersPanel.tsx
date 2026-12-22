@@ -10,6 +10,7 @@ type ProductOption = { id: number; sku: string; name: string; sale_price: number
 type VariantOption = { id: number; color: string; size: string; style: string; active: boolean; effective_price: number }
 type Line = { id: number; product_id: number; variant_id: number | null; quantity: number; unit_price: number;
   line_discount: number; notes: string; purchased_remaining?: number;
+  sale_class: 'normal' | 'sale' | null;
   product_snapshot: { sku: string; name: string; attributes: string[]; set?: object | null } }
 type Summary = { id: number; status: 'draft' | 'confirmed' | 'completed' | 'cancelled'; customer_name: string;
   customer_instagram: string | null; total_amount: number; confirmed_at: number | null }
@@ -268,7 +269,7 @@ function DraftEditor({ draft, onSaved, onClose, onDiscarded }: {
     const variant = variants?.find((item) => item.id === variantId)
     setLines([...lines, { id: Math.min(0, ...lines.map((item) => item.id)) - 1,
       product_id: product.id, variant_id: variant?.id ?? null, quantity: 1, unit_price: variant?.effective_price ?? product.sale_price,
-      line_discount: 0, notes: '', product_snapshot: { sku: product.sku, name: product.name,
+      line_discount: 0, sale_class: 'normal', notes: '', product_snapshot: { sku: product.sku, name: product.name,
         attributes: variant ? [variant.color, variant.size, variant.style].filter(Boolean) : [] } }])
     setDirty(true)
   }
@@ -284,8 +285,8 @@ function DraftEditor({ draft, onSaved, onClose, onDiscarded }: {
     setPending(true)
     try {
       const payload = { customer_id: customerId, order_discount: orderDiscount, notes, version: draft?.version ?? null,
-        items: lines.map(({ product_id, variant_id, quantity, unit_price, line_discount, notes: lineNotes }) => ({
-          product_id, variant_id, quantity, unit_price, line_discount, notes: lineNotes,
+        items: lines.map(({ product_id, variant_id, quantity, unit_price, line_discount, sale_class, notes: lineNotes }) => ({
+          product_id, variant_id, quantity, unit_price, line_discount, sale_class, notes: lineNotes,
         })) }
       onSaved(await request<Order>('/api/orders/draft', write('PUT', payload)))
     } catch (failure) {
@@ -362,7 +363,7 @@ function DraftEditor({ draft, onSaved, onClose, onDiscarded }: {
         </div>
         <button type="button" disabled={!productId || variants === null || pending} onClick={addLine}>Thêm dòng sản phẩm</button>
         {lines.length > 0 && <div className="table-scroll"><table>
-          <thead><tr><th>Sản phẩm</th><th>Số lượng</th><th>Đơn giá (VND)</th><th>Giảm dòng (VND)</th><th>Ghi chú</th><th>Thao tác</th></tr></thead>
+          <thead><tr><th>Sản phẩm</th><th>Số lượng</th><th>Đơn giá (VND)</th><th>Giảm dòng (VND)</th><th>Phân loại</th><th>Ghi chú</th><th>Thao tác</th></tr></thead>
           <tbody>{lines.map((line) => (
             <tr key={line.id}>
               <td>{lineName(line)}</td>
@@ -372,6 +373,11 @@ function DraftEditor({ draft, onSaved, onClose, onDiscarded }: {
                 onChange={(event) => editLine(line.id, { unit_price: Number(event.target.value) })} /></td>
               <td><input aria-label={`Giảm giá ${lineName(line)}`} type="number" min={0} max={Number.MAX_SAFE_INTEGER} required value={line.line_discount}
                 onChange={(event) => editLine(line.id, { line_discount: Number(event.target.value) })} /></td>
+              <td><select value={line.sale_class ?? ''} aria-label={`Phân loại ${lineName(line)}`} onChange={(event) =>
+                editLine(line.id, { sale_class: event.target.value === 'sale' ? 'sale' : 'normal' })}>
+                {line.sale_class === null && <option value="" disabled>Chưa phân loại</option>}
+                <option value="normal">Hàng thường</option><option value="sale">Hàng sale</option>
+              </select></td>
               <td><input aria-label={`Ghi chú ${lineName(line)}`} value={line.notes} maxLength={4000}
                 onChange={(event) => editLine(line.id, { notes: event.target.value })} /></td>
               <td><button type="button" className="text-button" disabled={pending} onClick={() => {
@@ -524,6 +530,7 @@ export default function OrdersPanel({ openDraft = false }: { openDraft?: boolean
           {order.forfeited_deposit > 0 && <div><dt>Cọc giữ lại do hủy một phần</dt><dd>{vnd.format(order.forfeited_deposit)}</dd></div>}
         </dl>
         <ul>{order.items.map((line) => <li key={line.id}>{lineName(line)} · {line.quantity} × {vnd.format(line.unit_price)}
+          {line.sale_class === 'sale' && ' · Hàng sale'}
           {line.line_discount > 0 && ` · Giảm ${vnd.format(line.line_discount)}`}{line.notes && ` · ${line.notes}`}</li>)}</ul>
         {order.notes && <p className="preserve-lines">{order.notes}</p>}
         <OrderPayments key={order.id} order={order} onSaved={saved} />

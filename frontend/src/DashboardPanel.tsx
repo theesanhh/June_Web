@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { vnd } from './catalogClient'
 
 type Dashboard = {
-  money: { start: string; end: string; merchandise_revenue: number; cash_in: number; pending_cod: number }
+  money: { start: string; end: string; merchandise_revenue: number; cash_in: number; pending_cod: number;
+    revenue_by_class: { normal: number; sale: number; unclassified: number } }
   products: { id: number; sku: string; name: string; units: number }[]
   customers: { id: number; name: string; instagram: string | null; units: number }[]
   work: { awaiting_completion: number; picking: number; packed: number; dispatched: number;
@@ -77,6 +78,10 @@ export default function DashboardPanel({ onNewOrder }: { onNewOrder: () => void 
         <p>{showDate(data.money.start)} – {showDate(data.money.end)}</p>
         <dl className="dashboard-metrics">
           <div><dt>Doanh thu hàng hóa đã giao</dt><dd>{vnd.format(data.money.merchandise_revenue)}</dd></div>
+          <div><dt>Doanh thu hàng thường</dt><dd>{vnd.format(data.money.revenue_by_class.normal)}</dd></div>
+          <div><dt>Doanh thu hàng sale</dt><dd>{vnd.format(data.money.revenue_by_class.sale)}</dd></div>
+          {data.money.revenue_by_class.unclassified !== 0 &&
+            <div><dt>Doanh thu chưa phân loại</dt><dd>{vnd.format(data.money.revenue_by_class.unclassified)}</dd></div>}
           <div><dt>Tiền vào đã ghi nhận</dt><dd>{vnd.format(data.money.cash_in)}</dd></div>
           <div><dt>Lần giao thành công</dt><dd>{data.work.delivered}</dd></div>
           <div><dt>Lần bom đã xác nhận</dt><dd>{data.work.confirmed_bom}</dd></div>

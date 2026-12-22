@@ -11,6 +11,7 @@ from sqlalchemy.engine import Connection
 from backend.auth import AdminDatabase
 from backend.catalog import Amount
 from backend.orders import Reference, VIETNAM
+from backend.revenue_classification import grouped_revenue
 from backend.settings import MAX_VND
 
 router = APIRouter(prefix='/api/finance', tags=['finance'])
@@ -117,11 +118,7 @@ def summary(engine: AdminDatabase, start: date | None = None, end: date | None =
     period = {'start': local_midnight(start), 'end': local_midnight(end + timedelta(days=1))}
     with engine.begin() as conn:
         conn.exec_driver_sql('BEGIN')
-        revenue = conn.execute(text('''
-            SELECT COALESCE(SUM(json_extract(amounts, '$.goods') - json_extract(amounts, '$.line_discount')
-                - json_extract(amounts, '$.order_discount')), 0) FROM shipments
-            WHERE status = 'delivered' AND delivered_at >= :start AND delivered_at < :end
-        '''), period).scalar_one()
+        classes = grouped_revenue(conn, period)
         deposited = conn.execute(text('''
             SELECT COALESCE(SUM(amount), 0) FROM order_payments WHERE recorded_at >= :start AND recorded_at < :end
         '''), period).scalar_one()
@@ -135,6 +132,7 @@ def summary(engine: AdminDatabase, start: date | None = None, end: date | None =
             SELECT COALESCE(SUM(json_extract(h.amounts, '$.cod')), 0) FROM shipments h
             WHERE h.status = 'delivered' AND NOT EXISTS (SELECT 1 FROM cod_settlement_shipments s WHERE s.shipment_id = h.id)
         ''')).scalar_one()
-    return {'start': start, 'end': end, 'merchandise_revenue': revenue, 'deposited': deposited, 'paid_cod': paid_cod,
+    return {'start': start, 'end': end, 'merchandise_revenue': sum(classes.values()), 'revenue_by_class': classes,
+            'deposited': deposited, 'paid_cod': paid_cod,
             'cash_in': deposited + paid_cod, 'pending_cod': pending_cod, 'refunds': refunds,
             'net_cash': deposited + paid_cod - refunds}

@@ -66,7 +66,7 @@ export default function OrderAmendments({ order, onSaved }: { order: Order; onSa
     const form = event.currentTarget
     const fields = new FormData(form)
     const replacement = remove ? null : { product_id: productId, variant_id: Number(fields.get('variant')) || null,
-      quantity, unit_price: price, line_discount: Number(fields.get('discount')), notes: fields.get('notes') }
+      quantity, unit_price: price, line_discount: Number(fields.get('discount')), sale_class: fields.get('sale_class'), notes: fields.get('notes') }
     setMessage('')
     setPending(true)
     try {
@@ -129,6 +129,9 @@ export default function OrderAmendments({ order, onSaved }: { order: Order; onSa
         <label>Giá bán (VND)<input type="number" min={0} max={Number.MAX_SAFE_INTEGER} required value={price}
           onChange={(event) => setPrice(Number(event.target.value))} /></label>
         <label>Giảm giá dòng (VND)<input type="number" name="discount" min={0} max={Number.MAX_SAFE_INTEGER} defaultValue={0} required /></label>
+        <label>Phân loại<select key={`sale-${lineId}`} name="sale_class" defaultValue={order.items.find((line) => line.id === lineId)?.sale_class ?? 'normal'}>
+          <option value="normal">Hàng thường</option><option value="sale">Hàng sale</option>
+        </select></label>
         <label>Ghi chú dòng<input name="notes" maxLength={4000} /></label>
       </div>}
       <label>Giảm giá toàn đơn (VND)<input type="number" name="order_discount" min={0} max={Number.MAX_SAFE_INTEGER}

@@ -1,7 +1,7 @@
 import json
 import time
 from datetime import date, datetime, time as clock_time
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query
@@ -29,6 +29,7 @@ class OrderLine(BaseModel):
     quantity: Annotated[int, Field(strict=True, ge=1, le=999)]
     unit_price: Amount
     line_discount: Amount = 0
+    sale_class: Literal['normal', 'sale'] | None = 'normal'
     notes: Notes = ''
 
 
@@ -194,8 +195,8 @@ def save_draft(payload: DraftInput, engine: AdminDatabase):
             '''), values | {'id': order_id, 'required': required})
         if items:
             conn.execute(text('''
-                INSERT INTO order_items (order_id, product_id, variant_id, product_snapshot, quantity, unit_price, line_discount, notes)
-                VALUES (:order_id, :product_id, :variant_id, :product_snapshot, :quantity, :unit_price, :line_discount, :notes)
+                INSERT INTO order_items (order_id, product_id, variant_id, product_snapshot, quantity, unit_price, line_discount, notes, sale_class)
+                VALUES (:order_id, :product_id, :variant_id, :product_snapshot, :quantity, :unit_price, :line_discount, :notes, :sale_class)
             '''), [item | {'order_id': order_id, 'product_snapshot': json.dumps(item['product_snapshot'], ensure_ascii=False)}
                    for item in items])
         return load_order(conn, order_id)

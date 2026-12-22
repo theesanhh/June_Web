@@ -67,12 +67,13 @@ def export_orders(book, conn, status: str):
                for id_, name, ig, state, confirmed, charge, paid, notes in orders))
     lines = conn.execute(text('''
         SELECT i.order_id, json_extract(i.product_snapshot, '$.sku'), json_extract(i.product_snapshot, '$.name'),
-               i.quantity - i.cancelled_quantity, i.unit_price, i.line_discount, i.notes
+               i.quantity - i.cancelled_quantity, i.unit_price, i.line_discount, i.notes,
+               CASE i.sale_class WHEN 'normal' THEN 'Hàng thường' WHEN 'sale' THEN 'Hàng sale' ELSE 'Chưa phân loại' END
         FROM order_items i JOIN orders o ON o.id = i.order_id
         WHERE o.trashed_at IS NULL AND i.removed_at IS NULL AND i.quantity > i.cancelled_quantity
             AND (:status IS NULL OR o.status = :status) ORDER BY o.id, i.id
     '''), filters)
-    add_sheet(book, 'Dòng hàng', ('Mã đơn', 'SKU', 'Sản phẩm lúc lưu đơn', 'Số lượng', 'Đơn giá', 'Giảm giá dòng', 'Ghi chú'), lines)
+    add_sheet(book, 'Dòng hàng', ('Mã đơn', 'SKU', 'Sản phẩm lúc lưu đơn', 'Số lượng', 'Đơn giá', 'Giảm giá dòng', 'Ghi chú', 'Phân loại'), lines)
 
 
 def export_catalog(book, conn):
