@@ -95,7 +95,7 @@ Nút **Xuất Excel nội bộ** nhận các lần giao Admin chọn. Lần giao
 
 Số lần bom trong hồ sơ khách chỉ thay đổi khi Admin xác nhận trên lần giao thất bại hoặc đã hoàn. Trường hợp ghi nhận lỗi do hãng không tăng số lần bom. Admin có thể sửa quyết định và xem lịch sử trong hồ sơ khách.
 
-Mục **Tài chính** ghi doanh thu tiền hàng khi giao thành công và ghi dòng tiền COD vào ngày hãng thực trả. Admin có thể đối soát nhiều vận đơn cùng hãng và xác nhận chênh lệch. Báo cáo mặc định lấy bảy ngày theo giờ Việt Nam. Phí ship và dịch vụ ngoài đang được hiển thị trong lần giao riêng với doanh thu hàng hóa.
+Mục **Tài chính** ghi doanh thu tiền hàng khi giao thành công và ghi dòng tiền COD vào ngày hãng thực trả. Admin có thể đối soát nhiều vận đơn cùng hãng và xác nhận chênh lệch. Báo cáo mặc định lấy bảy ngày theo giờ Việt Nam và có thể tải Excel theo kỳ đang xem. Chỉ tiêu COD còn chờ đối soát phản ánh số dư tại thời điểm xuất. Phí ship và dịch vụ ngoài đang được hiển thị trong lần giao riêng với doanh thu hàng hóa.
 
 Khi nhập hoặc bổ sung dòng đơn, Admin chọn hàng thường hoặc hàng sale. Báo cáo phân bổ phần giảm giá toàn đơn tỷ lệ theo tiền hàng sau giảm giá dòng, giữ tổng tiền chính xác đến đồng. Các dòng cũ không có phân loại được hiển thị ở mục riêng.
 

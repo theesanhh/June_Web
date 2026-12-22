@@ -448,6 +448,16 @@ def test_shipping_quote_split_discount_and_ready_quantity(client: TestClient):
     after = client.get('/api/finance/summary').json()
     assert after['merchandise_revenue'] == 330_000 and after['cash_in'] == 490_000 and after['pending_cod'] == 0
     assert after['revenue_by_class'] == {'normal': 330_000, 'sale': 0, 'unclassified': 0}
+    report = client.get('/api/reports/finance.xlsx', params={'start': after['start'], 'end': after['end']})
+    assert report.status_code == 200
+    with closing(load_workbook(BytesIO(report.content), read_only=True)) as book:
+        rows = list(book['Kỳ báo cáo'].values)
+        assert rows == [('Từ ngày', 'Đến ngày', 'Tiền tệ'), (after['start'], after['end'], 'VND')]
+        amounts = dict(book['Tài chính'].values)
+        assert amounts['Doanh thu hàng thường'] == 330_000
+        assert amounts['COD hãng đã chuyển'] == 340_000
+        assert amounts['Tổng tiền vào được ghi nhận'] == 490_000
+        assert amounts['COD còn chờ đối soát tại thời điểm xuất'] == 0
     total = client.get('/api/dashboard').json()
     assert total['work']['delivered'] == 2 and total['money']['merchandise_revenue'] == 330_000
     assert total['products'][0]['units'] == 3 and total['customers'][0]['id'] == customer['id']
@@ -584,9 +594,11 @@ def test_excel_export_requires_admin_and_treats_notes_as_text(client: TestClient
     path = '/api/reports/orders.xlsx'
     assert client.get(path).status_code == 401
     assert client.get('/api/reports/catalog.xlsx').status_code == 401
+    assert client.get('/api/reports/finance.xlsx').status_code == 401
     set_admin_password(client.app.state.engine, PASSWORD)
     assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
     customer = client.post('/api/customers', json={'name': 'Excel thử'}).json()
+    assert client.get('/api/reports/finance.xlsx', params={'start': '2025-04-02', 'end': '2025-04-01'}).status_code == 422
     assert client.put('/api/orders/draft', json={'customer_id': customer['id'], 'items': [], 'notes': '=1+1'}).status_code == 200
     filtered = client.get(path, params={'status': 'confirmed'})
     assert filtered.status_code == 200

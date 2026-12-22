@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from io import BytesIO
 from typing import Literal
 
@@ -12,6 +12,7 @@ from openpyxl.utils import get_column_letter
 from sqlalchemy import text
 
 from backend.auth import AuthDatabase, NO_CACHE, require_admin
+from backend.finance import summary as finance_summary
 from backend.orders import VIETNAM
 
 router = APIRouter(prefix='/api/reports', tags=['reports'], dependencies=[Depends(require_admin)])
@@ -90,17 +91,41 @@ def export_catalog(book, conn):
     add_sheet(book, 'Biến thể', ('SKU cha', 'Màu', 'Size', 'Kiểu dáng', 'Giá bán hiện hành', 'Trạng thái'), variants)
 
 
+def export_finance(book, engine, start, end):
+    summary = finance_summary(engine, start, end)
+    classes = summary['revenue_by_class']
+    add_sheet(book, 'Kỳ báo cáo', ('Từ ngày', 'Đến ngày', 'Tiền tệ'), [
+        (summary['start'].isoformat(), summary['end'].isoformat(), 'VND'),
+    ])
+    add_sheet(book, 'Tài chính', ('Chỉ tiêu', 'Số tiền (VND)'), [
+        ('Doanh thu hàng hóa đã giao', summary['merchandise_revenue']),
+        ('Doanh thu hàng thường', classes['normal']),
+        ('Doanh thu hàng sale', classes['sale']),
+        ('Doanh thu chưa phân loại', classes['unclassified']),
+        ('Cọc và thanh toán trước thực nhận', summary['deposited']),
+        ('COD hãng đã chuyển', summary['paid_cod']),
+        ('Tổng tiền vào được ghi nhận', summary['cash_in']),
+        ('Tiền đã hoàn cho khách', summary['refunds']),
+        ('Dòng tiền ròng trong phạm vi theo dõi', summary['net_cash']),
+        ('COD còn chờ đối soát tại thời điểm xuất', summary['pending_cod']),
+    ])
+
+
 @router.get('/{report}.xlsx')
-def export_report(report: Literal['orders', 'catalog'], engine: AuthDatabase,
-                  status: Literal['all', 'draft', 'confirmed', 'cancelled', 'completed'] = 'all'):
+def export_report(report: Literal['orders', 'catalog', 'finance'], engine: AuthDatabase,
+                  status: Literal['all', 'draft', 'confirmed', 'cancelled', 'completed'] = 'all',
+                  start: date | None = None, end: date | None = None):
     book = Workbook(write_only=True)
     buffer = BytesIO()
-    with engine.begin() as conn:
-        conn.exec_driver_sql('BEGIN')
-        if report == 'orders':
-            export_orders(book, conn, status)
-        else:
-            export_catalog(book, conn)
+    if report == 'finance':
+        export_finance(book, engine, start, end)
+    else:
+        with engine.begin() as conn:
+            conn.exec_driver_sql('BEGIN')
+            if report == 'orders':
+                export_orders(book, conn, status)
+            else:
+                export_catalog(book, conn)
     book.save(buffer)
     buffer.seek(0)
     return StreamingResponse(iter(lambda: buffer.read(65536), b''),

@@ -100,6 +100,7 @@ export default function FinancePanel() {
           <label>Từ ngày <input type="date" name="start" defaultValue={summary.start} required /></label>
           <label>Đến ngày <input type="date" name="end" defaultValue={summary.end} required /></label>
           <button type="submit">Xem báo cáo</button>
+          <a href={`/api/reports/finance.xlsx?${new URLSearchParams({ start: summary.start, end: summary.end })}`}>Tải báo cáo Excel</a>
         </form>
         <dl>
           <div><dt>Doanh thu hàng hóa đã giao</dt><dd>{vnd.format(summary.merchandise_revenue)}</dd></div>
