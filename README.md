@@ -27,7 +27,7 @@ Sau khi chạy migration, đặt mật khẩu Admin từ PowerShell tương tác
 
 Chạy lại lệnh trên để đổi mật khẩu và thu hồi mọi phiên đang hoạt động. Phiên đăng nhập hết hạn sau 8 giờ.
 
-Sau khi cài đặt và build giao diện, mở `Start June OMS.cmd` để chạy migration, khởi động ứng dụng nếu cần và mở trang local. Nhật ký khởi động nằm ở `data/launcher-uvicorn.log`.
+Sau khi cài đặt và build giao diện, mở `Start June OMS.cmd` để chạy migration, khởi động ứng dụng nếu cần và mở trang local. Launcher tạo bản sao trước khi nâng cấp SQLite hiện có. Migration SQLite chạy trong một giao dịch để có thể hoàn tác khi gặp lỗi. Nhật ký khởi động nằm ở `data/launcher-uvicorn.log`.
 
 Để chạy bằng terminal và xem nhật ký trực tiếp, dùng lệnh dưới đây.
 

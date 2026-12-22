@@ -8,8 +8,9 @@ def migrate() -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     engine = open_database(path)
     try:
-        with engine.connect() as connection:
-            context.configure(connection=connection)
+        with engine.begin() as connection:
+            connection.exec_driver_sql('BEGIN IMMEDIATE')
+            context.configure(connection=connection, transactional_ddl=True)
             with context.begin_transaction():
                 context.run_migrations()
     finally:

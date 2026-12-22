@@ -1,6 +1,7 @@
 import argparse
 import json
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
@@ -8,7 +9,8 @@ import webbrowser
 from urllib.error import URLError
 from urllib.request import ProxyHandler, build_opener
 
-from backend.database import ROOT
+from backend.database import ROOT, database_path
+from backend.preupgrade_backup import backup_before_update
 
 HOST = '127.0.0.1'
 
@@ -44,6 +46,12 @@ def launch(port: int, open_browser: bool) -> str:
     else:
         if not (ROOT / 'frontend' / 'dist' / 'index.html').is_file():
             raise RuntimeError('Chưa có bản build giao diện. Hãy chạy npm run build trong frontend.')
+        try:
+            snapshot = backup_before_update(database_path())
+            if snapshot is not None:
+                print(f'Đã tạo bản sao trước khi nâng cấp tại {snapshot}.')
+        except (OSError, ValueError, sqlite3.Error) as error:
+            print(f'Cảnh báo sao lưu trước nâng cấp thất bại ({type(error).__name__}).', file=sys.stderr)
         subprocess.run([sys.executable, '-m', 'alembic', '-c', 'backend/alembic.ini', 'upgrade', 'head'],
                        cwd=ROOT, check=True)
         logs = ROOT / 'data'
