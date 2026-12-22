@@ -1,5 +1,7 @@
 import sqlite3
+import sys
 from contextlib import closing
+from io import BytesIO, TextIOWrapper
 from pathlib import Path
 
 import pytest
@@ -8,6 +10,7 @@ from alembic.config import Config
 
 from backend.backup import restore_backup
 from backend.database import ROOT
+from backend import launcher
 from backend.preupgrade_backup import backup_before_update
 
 
@@ -52,3 +55,21 @@ def upgrade():
         command.upgrade(config, 'head')
     with closing(sqlite3.connect(database)) as conn:
         assert not conn.execute("SELECT 1 FROM sqlite_schema WHERE name = 'should_rollback'").fetchone()
+
+
+def test_launcher_reports_unicode_on_legacy_windows_output(monkeypatch: pytest.MonkeyPatch):
+    storage = BytesIO()
+    stream = TextIOWrapper(storage, encoding='cp1252')
+
+    def simulated_launch(port, open_browser):
+        print('Đã tạo bản sao trước nâng cấp.')
+        return f'http://127.0.0.1:{port}/'
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, 'stdout', stream)
+        patch.setattr(sys, 'stderr', TextIOWrapper(BytesIO(), encoding='cp1252'))
+        patch.setattr(sys, 'argv', ['launcher', '--no-browser'])
+        patch.setattr(launcher, 'launch', simulated_launch)
+        launcher.main()
+        stream.flush()
+        assert 'Đã tạo bản sao trước nâng cấp.' in storage.getvalue().decode('utf-8')

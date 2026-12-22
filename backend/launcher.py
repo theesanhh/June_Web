@@ -48,10 +48,11 @@ def launch(port: int, open_browser: bool) -> str:
             raise RuntimeError('Chưa có bản build giao diện. Hãy chạy npm run build trong frontend.')
         try:
             snapshot = backup_before_update(database_path())
-            if snapshot is not None:
-                print(f'Đã tạo bản sao trước khi nâng cấp tại {snapshot}.')
         except (OSError, ValueError, sqlite3.Error) as error:
             print(f'Cảnh báo sao lưu trước nâng cấp thất bại ({type(error).__name__}).', file=sys.stderr)
+        else:
+            if snapshot is not None:
+                print(f'Đã tạo bản sao trước khi nâng cấp tại {snapshot}.')
         subprocess.run([sys.executable, '-m', 'alembic', '-c', 'backend/alembic.ini', 'upgrade', 'head'],
                        cwd=ROOT, check=True)
         logs = ROOT / 'data'
@@ -70,6 +71,9 @@ def launch(port: int, open_browser: bool) -> str:
 
 
 def main() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, 'reconfigure'):
+            stream.reconfigure(encoding='utf-8', errors='replace')
     parser = argparse.ArgumentParser(description='Mở June OMS trên máy tính local.')
     parser.add_argument('--port', type=int, default=8000, metavar='PORT')
     parser.add_argument('--no-browser', action='store_true')
