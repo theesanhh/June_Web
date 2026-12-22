@@ -1,8 +1,6 @@
-import hashlib
 from collections import Counter
 from contextlib import closing
-from io import BytesIO
-from typing import Annotated
+from typing import Annotated, BinaryIO
 from xml.etree.ElementTree import ParseError
 from zipfile import BadZipFile
 
@@ -16,7 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection, Engine
 
 from backend.auth import AuthDatabase, require_admin
-from backend.excel_import_preview import check_excel_package, excel_body
+from backend.excel_import_preview import check_excel_package, excel_upload
 from backend.transport import Handover
 
 router = APIRouter(prefix='/api/import/tracking', tags=['transport'], dependencies=[Depends(require_admin)])
@@ -25,8 +23,7 @@ REQUIRED = ('Mã lần giao', 'Hãng', 'Mã vận đơn')
 ROW_LIMIT = 500
 
 
-def read_rows(content: bytes) -> list[dict]:
-    stream = BytesIO(content)
+def read_rows(stream: BinaryIO) -> list[dict]:
     rows = []
     try:
         check_excel_package(stream)
@@ -97,9 +94,8 @@ def validate_rows(conn: Connection, rows: list[dict]) -> list[dict]:
     return rows
 
 
-def process_tracking(content: bytes, engine: Engine, apply: bool = False) -> dict:
-    rows = read_rows(content)
-    fingerprint = hashlib.sha256(content).hexdigest()
+def process_tracking(stream: BinaryIO, file_hash: str, engine: Engine, apply: bool = False) -> dict:
+    rows = read_rows(stream)
     with engine.begin() as conn:
         conn.exec_driver_sql('BEGIN IMMEDIATE' if apply else 'BEGIN')
         validate_rows(conn, rows)
@@ -111,17 +107,18 @@ def process_tracking(content: bytes, engine: Engine, apply: bool = False) -> dic
             conn.execute(text('''
                 UPDATE shipments SET carrier = :carrier, tracking_code = :tracking_code WHERE id = :shipment_id
             '''), ready)
-        return {'file_hash': fingerprint, 'rows': rows, 'ready': len(ready), 'errors': errors, 'updated': len(ready) if apply else 0}
+        return {'file_hash': file_hash, 'rows': rows, 'ready': len(ready), 'errors': errors, 'updated': len(ready) if apply else 0}
 
 
 @router.post('/preview')
 async def preview_tracking(request: Request, engine: AuthDatabase):
-    return await run_in_threadpool(process_tracking, await excel_body(request), engine)
+    async with excel_upload(request) as (stream, file_hash):
+        return await run_in_threadpool(process_tracking, stream, file_hash, engine)
 
 
 @router.post('/apply')
 async def apply_tracking(request: Request, engine: AuthDatabase, file_hash: Annotated[str, Header(alias='X-June-File-Hash')]):
-    content = await excel_body(request)
-    if hashlib.sha256(content).hexdigest() != file_hash:
-        raise HTTPException(status_code=409, detail='Tệp đã thay đổi. Hãy xem trước lại trước khi lưu mã.')
-    return await run_in_threadpool(process_tracking, content, engine, True)
+    async with excel_upload(request) as (stream, uploaded_hash):
+        if uploaded_hash != file_hash:
+            raise HTTPException(status_code=409, detail='Tệp đã thay đổi. Hãy xem trước lại trước khi lưu mã.')
+        return await run_in_threadpool(process_tracking, stream, uploaded_hash, engine, True)

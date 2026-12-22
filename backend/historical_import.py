@@ -2,7 +2,7 @@ import hashlib
 import json
 import re
 import time
-from typing import Annotated
+from typing import Annotated, BinaryIO
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
@@ -12,7 +12,7 @@ from sqlalchemy.engine import Connection, Engine
 
 from backend.auth import AuthDatabase, require_admin
 from backend.customers import record_change
-from backend.excel_import_preview import excel_body
+from backend.excel_import_preview import excel_upload
 from backend.historical_excel_rows import HistoryMapping, read_history
 
 router = APIRouter(prefix='/api/import/history', tags=['import'], dependencies=[Depends(require_admin)])
@@ -59,12 +59,11 @@ def history_customer(conn: Connection, row: dict, cache: dict[str, int]) -> int 
     return customer
 
 
-def process_history(content: bytes, mapping: HistoryMapping, engine: Engine, reviewed: str | None = None) -> dict:
-    file_hash = hashlib.sha256(content).hexdigest()
+def process_history(stream: BinaryIO, file_hash: str, mapping: HistoryMapping, engine: Engine, reviewed: str | None = None) -> dict:
     fingerprint = hashlib.sha256((file_hash + '\n' + mapping.model_dump_json()).encode('utf-8')).hexdigest()
     if reviewed is not None and reviewed != fingerprint:
         raise HTTPException(status_code=409, detail='Tệp hoặc ánh xạ đã thay đổi. Hãy xem trước lại.')
-    sheet, rows, errors = read_history(content, mapping)
+    sheet, rows, errors = read_history(stream, mapping)
     if not rows and not errors:
         raise HTTPException(status_code=422, detail='Không có dòng dữ liệu trong phần sheet đã chọn.')
     for row in rows:
@@ -106,13 +105,17 @@ def write_archive(conn: Connection, rows: list[dict], file_hash: str, sheet: str
 
 @router.post('/preview')
 async def preview_history(request: Request, engine: AuthDatabase, mapping: Annotated[str, Header(alias='X-June-Mapping')]):
-    return await run_in_threadpool(process_history, await excel_body(request), parse_mapping(mapping), engine)
+    parsed = parse_mapping(mapping)
+    async with excel_upload(request) as (stream, file_hash):
+        return await run_in_threadpool(process_history, stream, file_hash, parsed, engine)
 
 
 @router.post('/apply')
 async def apply_history(request: Request, engine: AuthDatabase, mapping: Annotated[str, Header(alias='X-June-Mapping')],
                         review_hash: Annotated[str, Header(alias='X-June-Review-Hash')]):
-    return await run_in_threadpool(process_history, await excel_body(request), parse_mapping(mapping), engine, review_hash)
+    parsed = parse_mapping(mapping)
+    async with excel_upload(request) as (stream, file_hash):
+        return await run_in_threadpool(process_history, stream, file_hash, parsed, engine, review_hash)
 
 
 @router.get('/orders')

@@ -1,6 +1,6 @@
 import hashlib
 import json
-from typing import Annotated
+from typing import Annotated, BinaryIO
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
@@ -10,7 +10,7 @@ from sqlalchemy.engine import Connection, Engine
 
 from backend.auth import AuthDatabase, require_admin
 from backend.customers import AddressInput, CustomerInput, insert_address, insert_customer
-from backend.excel_import_preview import excel_body
+from backend.excel_import_preview import excel_upload
 from backend.historical_excel_rows import Column, field_text, read_mapped_rows
 
 router = APIRouter(prefix='/api/import/customers', tags=['import'], dependencies=[Depends(require_admin)])
@@ -115,15 +115,15 @@ def classify(conn: Connection, rows: list[dict]) -> None:
                 name_only.add(name)
 
 
-def process_customers(content: bytes, mapping: CustomerMapping, engine: Engine, reviewed: str | None = None) -> dict:
-    sheet, rows, errors = read_mapped_rows(content, mapping.sheet, mapping.first_row, mapping.columns(), parse_customer_row)
+def process_customers(stream: BinaryIO, file_hash: str, mapping: CustomerMapping, engine: Engine, reviewed: str | None = None) -> dict:
+    sheet, rows, errors = read_mapped_rows(stream, mapping.sheet, mapping.first_row, mapping.columns(), parse_customer_row)
     if not rows and not errors:
         raise HTTPException(status_code=422, detail='Không có dòng khách hàng trong phần sheet đã chọn.')
     with engine.begin() as conn:
         conn.exec_driver_sql('BEGIN IMMEDIATE' if reviewed is not None else 'BEGIN')
         classify(conn, rows)
         ready = [row for row in rows if row['state'] == 'ready']
-        review = hashlib.sha256(content)
+        review = hashlib.sha256(bytes.fromhex(file_hash))
         review.update(mapping.model_dump_json().encode('utf-8'))
         review.update(json.dumps([row['source_row'] for row in ready]).encode('ascii'))
         fingerprint = review.hexdigest()
@@ -142,10 +142,14 @@ def process_customers(content: bytes, mapping: CustomerMapping, engine: Engine, 
 
 @router.post('/preview')
 async def preview_customers(request: Request, engine: AuthDatabase, mapping: Annotated[str, Header(alias='X-June-Mapping')]):
-    return await run_in_threadpool(process_customers, await excel_body(request), mapping_from_header(mapping), engine)
+    parsed = mapping_from_header(mapping)
+    async with excel_upload(request) as (stream, file_hash):
+        return await run_in_threadpool(process_customers, stream, file_hash, parsed, engine)
 
 
 @router.post('/apply')
 async def apply_customers(request: Request, engine: AuthDatabase, mapping: Annotated[str, Header(alias='X-June-Mapping')],
                           review_hash: Annotated[str, Header(alias='X-June-Review-Hash')]):
-    return await run_in_threadpool(process_customers, await excel_body(request), mapping_from_header(mapping), engine, review_hash)
+    parsed = mapping_from_header(mapping)
+    async with excel_upload(request) as (stream, file_hash):
+        return await run_in_threadpool(process_customers, stream, file_hash, parsed, engine, review_hash)

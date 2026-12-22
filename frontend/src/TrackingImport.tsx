@@ -20,7 +20,7 @@ export default function TrackingImport({ onSaved }: { onSaved: () => void }) {
     setMessage('')
     try {
       const response = await fetch(`/api/import/tracking/${apply ? 'apply' : 'preview'}`, { method: 'POST', body: file,
-        headers: apply && preview ? { 'X-June-File-Hash': preview.file_hash } : undefined, signal: AbortSignal.timeout(30000) })
+        headers: apply && preview ? { 'X-June-File-Hash': preview.file_hash } : undefined, signal: AbortSignal.timeout(600_000) })
       const result = await response.json()
       if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Không thể đọc file mã vận đơn.')
       setPreview(result)

@@ -2,8 +2,7 @@ import re
 from collections.abc import Callable
 from contextlib import closing
 from datetime import date, datetime
-from io import BytesIO
-from typing import Annotated, Literal
+from typing import Annotated, BinaryIO, Literal
 from xml.etree.ElementTree import ParseError
 from zipfile import BadZipFile
 
@@ -105,14 +104,13 @@ def parse_row(values: dict, mapping: HistoryMapping) -> dict:
     }
 
 
-def read_history(content: bytes, mapping: HistoryMapping) -> tuple[str, list[dict], list[dict]]:
-    return read_mapped_rows(content, mapping.sheet, mapping.first_row, mapping.columns(),
+def read_history(stream: BinaryIO, mapping: HistoryMapping) -> tuple[str, list[dict], list[dict]]:
+    return read_mapped_rows(stream, mapping.sheet, mapping.first_row, mapping.columns(),
                             lambda values: parse_row(values, mapping))
 
 
-def read_mapped_rows(content: bytes, sheet_index: int, first_row: int, columns: dict[str, int],
+def read_mapped_rows(stream: BinaryIO, sheet_index: int, first_row: int, columns: dict[str, int],
                      parse: Callable[[dict], dict]) -> tuple[str, list[dict], list[dict]]:
-    stream = BytesIO(content)
     rows, issues = [], []
     try:
         check_excel_package(stream)

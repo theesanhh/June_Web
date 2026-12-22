@@ -20,12 +20,16 @@ export default function ExcelImportPreview({ onCustomersSaved }: { onCustomersSa
     event.preventDefault()
     const file = new FormData(event.currentTarget).get('workbook')
     if (!(file instanceof File) || !file.size) return
+    if (file.size > 500 * 1024 * 1024) {
+      setError('Dung lượng file Excel tối đa 500 MB.')
+      return
+    }
     setPending(true)
     setPreview(null)
     setSource(null)
     setError('')
     try {
-      const response = await fetch('/api/import/preview', { method: 'POST', body: file, signal: AbortSignal.timeout(30000) })
+      const response = await fetch('/api/import/preview', { method: 'POST', body: file, signal: AbortSignal.timeout(600_000) })
       if (response.status === 401) throw new Error('Phiên đã hết hạn. Hãy đăng nhập lại.')
       const data = await response.json()
       if (!response.ok) throw new Error(data.detail || 'Không thể đọc file Excel.')
@@ -43,7 +47,7 @@ export default function ExcelImportPreview({ onCustomersSaved }: { onCustomersSa
     <details className="workspace-detail">
       <summary>{onCustomersSaved ? 'Nhập khách hàng từ Excel' : 'Xem trước Excel lịch sử'}</summary>
       <form className="inline-form" onSubmit={inspect}>
-        <label>Tệp Excel (.xlsx) <input type="file" accept=".xlsx" name="workbook" required disabled={pending}
+        <label>Tệp Excel (.xlsx, tối đa 500 MB) <input type="file" accept=".xlsx" name="workbook" required disabled={pending}
           onChange={() => { setSource(null); setPreview(null); setError('') }} /></label>
         <button type="submit" disabled={pending}>{pending ? 'Đang đọc…' : 'Xem trước'}</button>
       </form>

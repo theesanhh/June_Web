@@ -44,7 +44,7 @@ export default function CustomerExcelMapping({ file, sheet, headers, onSaved }: 
       const headers: Record<string, string> = { 'X-June-Mapping': JSON.stringify(mapping) }
       if (apply && result) headers['X-June-Review-Hash'] = result.review_hash
       const response = await fetch(`/api/import/customers/${apply ? 'apply' : 'preview'}`, {
-        method: 'POST', body: file, headers, signal: AbortSignal.timeout(60000),
+        method: 'POST', body: file, headers, signal: AbortSignal.timeout(600_000),
       })
       const data: Result = await response.json()
       if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Không thể xử lý danh sách khách.')

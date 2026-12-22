@@ -19,7 +19,7 @@ from backend.auth import COOKIE_NAME, session_digest, set_admin_password
 from backend.backup import restore_backup
 from backend.database import ROOT, open_database
 from backend.main import create_app
-from backend import recipient_ocr
+from backend import excel_import_preview, recipient_ocr
 
 PASSWORD = 'test-password-only'
 BASE_URL = 'http://127.0.0.1:8000'
@@ -666,6 +666,26 @@ def test_recipient_image_reports_missing_engine_and_reviews_ocr_output(client: T
     assert response.json()['recipient_name'] == 'Hạnh'
     assert response.json()['recipient_phone'] == '+84912345678'
     assert client.get('/api/customers').json()['items'] == []
+
+
+def test_excel_upload_limits_declared_and_streamed_bytes(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    endpoint = '/api/import/preview'
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    book = Workbook()
+    book.active.append(['Tên khách'])
+    with BytesIO() as buffer:
+        book.save(buffer)
+        content = buffer.getvalue()
+    assert excel_import_preview.MAX_FILE_BYTES == 500 * 1024 * 1024
+    monkeypatch.setattr(excel_import_preview, 'MAX_FILE_BYTES', len(content))
+    at_limit = client.post(endpoint, content=iter((content[:20], content[20:])))
+    assert at_limit.status_code == 200
+    assert at_limit.json()['sheets'][0]['preview'][0] == ['Tên khách']
+    assert client.post(endpoint, content=content + b'x').status_code == 413
+    assert client.post(endpoint, content=iter((content, b'x'))).status_code == 413
+    monkeypatch.setattr(excel_import_preview, 'MAX_EXPANDED_BYTES', 1)
+    assert client.post(endpoint, content=content).status_code == 413
 
 
 def test_bom_requires_manual_decision_and_ignores_carrier_failure(client: TestClient):

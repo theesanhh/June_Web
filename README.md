@@ -71,6 +71,8 @@ Admin có thể tải Excel nội bộ của catalog và đơn hàng. File đơn
 
 Mục **Xem trước Excel lịch sử** hiển thị sheet, ô mẫu và số tệp đa phương tiện nhúng. Admin chọn dòng đầu, ánh xạ cột, xem các dòng hợp lệ và xác nhận nhập. Mỗi dòng được lưu riêng trong lịch sử, liên kết khách theo Instagram hợp lệ và giữ cọc trống ở trạng thái chưa rõ. Dữ liệu lưu trữ lịch sử nằm ngoài nhu cầu đặt, vận chuyển và báo cáo doanh thu đang theo dõi. Dòng đã nhập từ cùng tệp được bỏ qua. Dòng có thể trùng với tệp khác cần được kiểm tra trước.
 
+Các luồng đọc `.xlsx` hỗ trợ tệp tối đa 500 MB (524.288.000 byte). Ứng dụng ghi tệp tải lên vào thư mục tạm của Windows và xóa sau mỗi lượt xử lý. Giới hạn mỗi lượt nhập khách hoặc đơn lịch sử vẫn là 5.000 dòng trên sheet đã chọn. Tổng dung lượng giải nén tối đa 1 GiB, trong đó phần dữ liệu nạp vào bộ nhớ như bảng chuỗi và định dạng tối đa 64 MiB.
+
 Mục **Đơn hàng** cho phép lưu một bản nháp, nhập giá và giảm giá theo dòng hoặc toàn đơn, rồi chốt và xác nhận cọc thực nhận. Có thể chốt trước khi có địa chỉ. Giá, biến thể và cấu hình set được chụp lại trên dòng đơn khi lưu nháp để giữ nguyên dữ liệu của đơn đã chốt. Tiền nhận bổ sung được ghi theo từng ngày giao dịch và cộng vào tổng thực nhận của đơn gốc.
 
 Trước khi tạo lần giao, Admin có thể thêm sản phẩm, đổi hoặc bỏ phần chưa đặt và chưa giữ hàng trong kho. Hệ thống giữ phần đã mua hoặc đã giữ, lưu dữ liệu trước và sau thay đổi, và tính lại mức cọc yêu cầu theo các dòng còn lại.
