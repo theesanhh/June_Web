@@ -24,6 +24,7 @@ class LotInput(BaseModel):
     variant_id: Reference | None = None
     returned_shipment_id: Reference | None = None
     cancelled_order_id: Reference | None = None
+    surplus_purchase_id: Reference | None = None
     source: Literal['surplus', 'cancelled', 'returned', 'other']
     condition: Literal['normal', 'sale', 'damaged']
     quantity: StockQuantity
@@ -37,6 +38,8 @@ class LotInput(BaseModel):
             raise ValueError('Hàng hoàn phải kèm mã lần giao đã hoàn về.')
         if (self.source == 'cancelled') != (self.cancelled_order_id is not None):
             raise ValueError('Hàng khách hủy phải kèm mã đơn đã hủy.')
+        if self.surplus_purchase_id is not None and self.source != 'surplus':
+            raise ValueError('Chỉ hàng đặt dư mới có mã dòng đặt dư.')
         if self.condition == 'damaged' and self.resale_price is not None:
             raise ValueError('Hàng hỏng không có giá bán lại.')
         if self.condition != 'damaged' and self.resale_price is None:
@@ -59,7 +62,7 @@ def reserved_stock(conn: Connection) -> dict[int, int]:
 def lot_detail(conn: Connection, lot_id: int) -> dict:
     row = conn.execute(text('''
         SELECT l.id, l.product_id, l.variant_id, l.source, l.condition, l.quantity, l.resale_price, l.notes, l.received_at,
-               l.returned_shipment_id, l.cancelled_order_id, p.sku, p.name, v.color, v.size, v.style,
+               l.returned_shipment_id, l.cancelled_order_id, l.surplus_purchase_id, p.sku, p.name, v.color, v.size, v.style,
                l.quantity - COALESCE((SELECT SUM(a.quantity) FROM stock_allocations a
                                       WHERE a.lot_id = l.id AND a.released_at IS NULL), 0) AS remaining
         FROM stock_lots l JOIN products p ON p.id = l.product_id LEFT JOIN product_variants v ON v.id = l.variant_id
@@ -80,7 +83,8 @@ def list_lots(engine: AdminDatabase, offset: Annotated[int, Query(ge=0)] = 0):
 @router.post('', status_code=201)
 def receive_stock(payload: LotInput, engine: AdminDatabase):
     values = payload.model_dump(exclude={'request_id', 'inspected'})
-    fingerprint = json.dumps({key: value for key, value in values.items() if key != 'cancelled_order_id' or value is not None},
+    optional_references = {'cancelled_order_id', 'surplus_purchase_id'}
+    fingerprint = json.dumps({key: value for key, value in values.items() if key not in optional_references or value is not None},
                              ensure_ascii=False)
     request_id = str(payload.request_id)
     with engine.begin() as conn:
@@ -108,10 +112,17 @@ def receive_stock(payload: LotInput, engine: AdminDatabase):
                 raise HTTPException(status_code=409, detail='Số lượng nhập vượt hàng đã hoàn về và chưa kiểm của lần giao này.')
         if payload.cancelled_order_id is not None:
             enforce_cancelled_source(conn, values, payload.quantity)
+        if payload.surplus_purchase_id is not None:
+            surplus = conn.execute(text('''
+                SELECT s.quantity - COALESCE((SELECT SUM(l.quantity) FROM stock_lots l WHERE l.surplus_purchase_id = s.id), 0)
+                FROM purchase_surplus s WHERE s.id = :surplus_purchase_id AND s.product_id = :product_id AND s.variant_id IS :variant_id
+            '''), values).scalar_one_or_none()
+            if surplus is None or payload.quantity > surplus:
+                raise HTTPException(status_code=409, detail='Mã đặt dư không khớp sản phẩm hoặc số nhận vượt phần chưa nhập kho.')
         result = conn.execute(text('''
-            INSERT INTO stock_lots (product_id, variant_id, returned_shipment_id, cancelled_order_id, source, condition, quantity,
+            INSERT INTO stock_lots (product_id, variant_id, returned_shipment_id, cancelled_order_id, surplus_purchase_id, source, condition, quantity,
                                     resale_price, notes, received_at, request_id, request_payload)
-            VALUES (:product_id, :variant_id, :returned_shipment_id, :cancelled_order_id, :source, :condition, :quantity,
+            VALUES (:product_id, :variant_id, :returned_shipment_id, :cancelled_order_id, :surplus_purchase_id, :source, :condition, :quantity,
                     :resale_price, :notes, :time, :key, :payload)
         '''), values | {'time': int(time.time()), 'key': request_id, 'payload': fingerprint})
         return lot_detail(conn, result.lastrowid)

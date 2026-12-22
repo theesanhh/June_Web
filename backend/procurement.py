@@ -85,7 +85,14 @@ def batch_detail(conn: Connection, batch_id: int) -> dict:
     for row in rows:
         demand = next(line for line in demand_lines(row) if line['component_position'] == row['component_position'])
         allocations.append(demand | {'quantity': row['purchased'], 'shortage': row['shortage']})
-    return dict(batch) | {'allocations': allocations}
+    surplus = conn.execute(text('''
+        SELECT s.id, s.product_id, s.variant_id, s.product_snapshot, s.quantity,
+            COALESCE((SELECT SUM(l.quantity) FROM stock_lots l WHERE l.surplus_purchase_id = s.id), 0) AS inspected
+        FROM purchase_surplus s WHERE s.batch_id = :id ORDER BY s.id
+    '''), {'id': batch_id}).mappings().all()
+    return dict(batch) | {'allocations': allocations, 'surplus': [dict(row) | {
+        'product_snapshot': json.loads(row['product_snapshot']), 'remaining': row['quantity'] - row['inspected'],
+    } for row in surplus]}
 
 
 @router.get('/demand')
@@ -107,9 +114,10 @@ def list_demand(engine: AdminDatabase):
 def list_batches(engine: AdminDatabase, offset: Annotated[int, Query(ge=0)] = 0):
     with engine.connect() as conn:
         rows = conn.execute(text('''
-            SELECT b.id, b.supplier_ref, b.notes, b.placed_at, SUM(a.quantity) AS quantity
-            FROM purchase_batches b JOIN purchase_allocations a ON a.batch_id = b.id
-            GROUP BY b.id ORDER BY b.id DESC LIMIT 51 OFFSET :offset
+            SELECT b.id, b.supplier_ref, b.notes, b.placed_at,
+                COALESCE((SELECT SUM(a.quantity) FROM purchase_allocations a WHERE a.batch_id = b.id), 0)
+                + COALESCE((SELECT SUM(s.quantity) FROM purchase_surplus s WHERE s.batch_id = b.id), 0) AS quantity
+            FROM purchase_batches b ORDER BY b.id DESC LIMIT 51 OFFSET :offset
         '''), {'offset': offset}).mappings().all()
     return {'items': rows[:50], 'has_more': len(rows) > 50}
 

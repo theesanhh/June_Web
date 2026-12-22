@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import ReceivingPanel from './ReceivingPanel'
 import SupplierShortagesPanel from './SupplierShortagesPanel'
+import { InspectSurplus, PlaceSurplus, type Surplus } from './SurplusPurchasesPanel'
 import { procurementRequest } from './procurementClient'
 
 type ProductLabel = { sku: string; name: string; attributes: string[]; kind: 'item' | 'set' }
@@ -9,7 +10,7 @@ type DemandLine = ProductLabel & { order_item_id: number; order_id: number; comp
 type Group = ProductLabel & { product_id: number; variant_id: number | null; required: number; placed: number; stock: number; remaining: number; lines: DemandLine[] }
 type BatchLine = DemandLine & { quantity: number; shortage: number }
 type Batch = { id: number; supplier_ref: string; notes: string; placed_at: number; quantity: number }
-type BatchDetail = Omit<Batch, 'quantity'> & { allocations: BatchLine[] }
+type BatchDetail = Omit<Batch, 'quantity'> & { allocations: BatchLine[]; surplus: Surplus[] }
 
 const allocationKey = (line: DemandLine) => `${line.order_item_id}:${line.component_position}`
 const label = (product: ProductLabel) => [product.sku, product.name, ...product.attributes].join(' · ')
@@ -88,6 +89,7 @@ export default function ProcurementPanel() {
       <h2 id="procurement-title">Hàng cần đặt</h2>
       {error && <p role="alert" className="form-error">{error}</p>}
       {notice && <p role="status">{notice}</p>}
+      <PlaceSurplus onSaved={(id) => { setOffset(0); setRefresh((value) => value + 1); void open(id) }} />
       {groups === null && !error && <p role="status">Đang tải nhu cầu…</p>}
       {groups?.length === 0 && <p>Đã đặt đủ hàng cho các đơn đã chốt.</p>}
       {groups && groups.length > 0 && <form className="stacked-form" onSubmit={save}>
@@ -135,9 +137,10 @@ export default function ProcurementPanel() {
           {detail.notes && <p className="preserve-lines">{detail.notes}</p>}
           <ul>{detail.allocations.map((line) => <li key={allocationKey(line)}>Đơn #{line.order_id} · {label(line)} · {line.quantity}
             {line.shortage > 0 && ` · Nhà cung cấp không giao ${line.shortage}`}</li>)}</ul>
-          <SupplierShortagesPanel key={`shortage-${detail.id}`} batchId={detail.id} allocations={detail.allocations}
-            onSaved={() => { setRefresh((value) => value + 1); void open(detail.id) }} />
-          <ReceivingPanel key={`${detail.id}:${detail.allocations.reduce((sum, line) => sum + line.shortage, 0)}`} batchId={detail.id} />
+          {detail.allocations.length > 0 && <SupplierShortagesPanel key={`shortage-${detail.id}`} batchId={detail.id} allocations={detail.allocations}
+            onSaved={() => { setRefresh((value) => value + 1); void open(detail.id) }} />}
+          {detail.allocations.length > 0 && <ReceivingPanel key={`${detail.id}:${detail.allocations.reduce((sum, line) => sum + line.shortage, 0)}`} batchId={detail.id} />}
+          {detail.surplus.map((item) => <InspectSurplus item={item} key={item.id} onSaved={() => void open(detail.id)} />)}
         </div>}
       </div>
     </section>

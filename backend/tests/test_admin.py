@@ -754,3 +754,31 @@ def test_partial_cancellation_retains_deposit_without_recording_new_cash(client:
     quote = {'items': [{'order_item_id': item, 'quantity': 2}], 'shipping_fee': 18_000, 'deposit_applied': 100_000}
     assert client.post('/api/shipments/quote', json=quote).json()['deposit_exceeds_recorded'] is False
     assert client.post('/api/shipments/quote', json={**quote, 'deposit_applied': 101_000}).json()['deposit_exceeds_recorded'] is True
+
+
+def test_purchase_surplus_becomes_stock_only_after_inspection(client: TestClient):
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    product = client.post('/api/products', json={'sku': 'DU-01', 'name': 'Hàng đặt dư', 'sale_price': 200_000}).json()
+    endpoint = '/api/procurement/batches/surplus'
+    order = {'request_id': str(uuid4()), 'supplier_ref': 'D-DU', 'items': [{'product_id': product['id'], 'quantity': 3}]}
+    result = client.post(endpoint, json=order)
+    assert result.status_code == 201
+    batch = result.json()
+    item = batch['surplus'][0]
+    assert batch['allocations'] == [] and item['remaining'] == 3
+    assert client.post(endpoint, json=order).json()['id'] == batch['id']
+    assert client.get('/api/procurement/batches').json()['items'][0]['quantity'] == 3
+    assert client.get('/api/procurement/demand').json() == []
+    assert client.get('/api/inventory').json()['items'] == []
+
+    lot = {'request_id': str(uuid4()), 'source': 'surplus', 'surplus_purchase_id': item['id'], 'product_id': product['id'],
+           'condition': 'normal', 'quantity': 2, 'resale_price': 205_000, 'inspected': True}
+    assert client.post('/api/inventory', json={**lot, 'inspected': False}).status_code == 422
+    inspected = client.post('/api/inventory', json=lot)
+    assert inspected.status_code == 201 and inspected.json()['available'] == 2
+    assert client.post('/api/inventory', json={**lot, 'request_id': str(uuid4())}).status_code == 409
+    assert client.post('/api/inventory', json={**lot, 'request_id': str(uuid4()), 'quantity': 1,
+                                               'condition': 'damaged', 'resale_price': None}).json()['available'] == 0
+    detail = client.get(f"/api/procurement/batches/{batch['id']}").json()
+    assert detail['surplus'][0]['inspected'] == 3 and detail['surplus'][0]['remaining'] == 0
