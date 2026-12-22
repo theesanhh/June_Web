@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+import { HistoricalMapping, HistoricalOrders } from './HistoricalOrdersPanel'
 
 type Preview = { sheet_count: number; embedded_media_count: number;
   sheets: { name: string; rows_declared: number | null; columns_declared: number | null;
@@ -10,6 +11,8 @@ export default function ExcelImportPreview() {
   const [sheetIndex, setSheetIndex] = useState(0)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
+  const [source, setSource] = useState<File | null>(null)
+  const [refresh, setRefresh] = useState(0)
   const sheet = preview?.sheets[sheetIndex]
 
   async function inspect(event: FormEvent<HTMLFormElement>) {
@@ -18,6 +21,7 @@ export default function ExcelImportPreview() {
     if (!(file instanceof File) || !file.size) return
     setPending(true)
     setPreview(null)
+    setSource(null)
     setError('')
     try {
       const response = await fetch('/api/import/preview', { method: 'POST', body: file, signal: AbortSignal.timeout(30000) })
@@ -26,6 +30,7 @@ export default function ExcelImportPreview() {
       if (!response.ok) throw new Error(data.detail || 'Không thể đọc file Excel.')
       setSheetIndex(0)
       setPreview(data)
+      setSource(file)
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Không thể xem trước file Excel.')
     } finally {
@@ -33,7 +38,7 @@ export default function ExcelImportPreview() {
     }
   }
 
-  return (
+  return (<>
     <details className="workspace-detail">
       <summary>Xem trước Excel lịch sử</summary>
       <form className="inline-form" onSubmit={inspect}>
@@ -53,6 +58,10 @@ export default function ExcelImportPreview() {
           <th scope="row">{index + 1}</th>{row.map((value, column) => <td key={column}>{value === null ? '' : String(value)}</td>)}
         </tr>)}</tbody></table></div>
       </>}
+      {source && sheet && <HistoricalMapping key={sheetIndex} file={source} sheet={sheetIndex} headers={sheet.preview[0] ?? []}
+        onSaved={() => setRefresh((value) => value + 1)} />}
     </details>
+    <HistoricalOrders refresh={refresh} />
+    </>
   )
 }

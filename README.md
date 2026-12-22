@@ -67,7 +67,7 @@ Tìm ảnh trong catalog và khi nhập đơn hỗ trợ so khớp ảnh đã l�
 
 Admin có thể tải Excel nội bộ của catalog và đơn hàng. File đơn hàng hỗ trợ lọc theo trạng thái và tách phần tổng đơn khỏi từng dòng hàng. File catalog có bảng sản phẩm và bảng biến thể.
 
-Mục **Xem trước Excel lịch sử** hiển thị sheet, ô mẫu và số tệp đa phương tiện nhúng để đối chiếu cấu trúc. Cần file mẫu thực tế để chốt ánh xạ và nhập lịch sử vào SQLite.
+Mục **Xem trước Excel lịch sử** hiển thị sheet, ô mẫu và số tệp đa phương tiện nhúng. Admin chọn dòng đầu, ánh xạ cột, xem các dòng hợp lệ và xác nhận nhập. Mỗi dòng được lưu riêng trong lịch sử, liên kết khách theo Instagram hợp lệ và giữ cọc trống ở trạng thái chưa rõ. Dữ liệu lưu trữ lịch sử nằm ngoài nhu cầu đặt, vận chuyển và báo cáo doanh thu đang theo dõi. Dòng đã nhập từ cùng tệp được bỏ qua. Dòng có thể trùng với tệp khác cần được kiểm tra trước.
 
 Mục **Đơn hàng** cho phép lưu một bản nháp, nhập giá và giảm giá theo dòng hoặc toàn đơn, rồi chốt và xác nhận cọc thực nhận. Có thể chốt trước khi có địa chỉ. Giá, biến thể và cấu hình set được chụp lại trên dòng đơn khi lưu nháp để giữ nguyên dữ liệu của đơn đã chốt. Tiền nhận bổ sung được ghi theo từng ngày giao dịch và cộng vào tổng thực nhận của đơn gốc.
 

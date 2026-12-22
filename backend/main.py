@@ -25,6 +25,7 @@ from backend.deposit_routes import router as deposit_router
 from backend.excel_import_preview import router as import_preview_router
 from backend.excel_reports import router as reports_router
 from backend.finance import router as finance_router
+from backend.historical_import import router as historical_import_router
 from backend.image_search import router as image_search_router
 from backend.inventory import router as inventory_router
 from backend.order_amendments import router as amendments_router
@@ -122,6 +123,7 @@ def create_app(db_path: Path | None = None, dist_dir: Path | None = None) -> Fas
     app.include_router(reports_router)
     app.include_router(shipment_exports_router)
     app.include_router(import_preview_router)
+    app.include_router(historical_import_router)
     app.include_router(tracking_import_router)
     if (dist / 'index.html').is_file():
         app.mount('/', StaticFiles(directory=dist, html=True), name='frontend')

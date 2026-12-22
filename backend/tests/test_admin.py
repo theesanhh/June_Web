@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import subprocess
 import time
@@ -919,3 +920,46 @@ def test_mixed_order_revenue_apportions_discount_by_net_line_value(client: TestC
     report = client.get('/api/finance/summary').json()
     assert report['merchandise_revenue'] == 201
     assert report['revenue_by_class'] == {'normal': 68, 'sale': 133, 'unclassified': 0}
+
+
+def test_mapped_historical_import_preserves_missing_deposits_and_avoids_duplicates(client: TestClient):
+    mapping = {'sheet': 0, 'first_row': 2, 'instagram': 1, 'product_name': 2, 'unit_price': 3,
+               'deposit': 4, 'date': 5, 'source_status': 6}
+    headers = {'X-June-Mapping': json.dumps(mapping)}
+    book = Workbook()
+    sheet = book.active
+    sheet.title = 'Lịch sử thử'
+    sheet.append(['Instagram', 'Sản phẩm', 'Đơn giá', 'Cọc', 'Ngày chốt', 'Trạng thái'])
+    sheet.append(['@June.Test', 'Áo A', '150.000', None, '10/10/2025', 'Đã giao'])
+    sheet.append(['june.test', 'Áo B', 250_000, 50_000, '2025-10-11', 'Chưa rõ'])
+    sheet.append(['june.test', 'Áo C', '=5+5', None, '', ''])
+    with BytesIO() as buffer:
+        book.save(buffer)
+        content = buffer.getvalue()
+    endpoint = '/api/import/history'
+    assert client.post(f'{endpoint}/preview', content=content, headers=headers).status_code == 401
+    set_admin_password(client.app.state.engine, PASSWORD)
+    assert client.post(SESSION, json={'password': PASSWORD}).status_code == 200
+    result = client.post(f'{endpoint}/preview', content=content, headers=headers)
+    assert result.status_code == 200
+    preview = result.json()
+    assert preview['counts'] == {'ready': 2, 'existing': 0, 'possible_duplicate': 0, 'invalid': 1}
+    assert [row['deposit'] for row in preview['rows']] == [None, 50_000]
+    assert client.get(f'{endpoint}/orders').json()['items'] == []
+    reviewed = headers | {'X-June-Review-Hash': preview['review_hash']}
+    assert client.post(f'{endpoint}/apply', content=content, headers={**reviewed, 'X-June-Review-Hash': 'different'}).status_code == 409
+    assert client.post(f'{endpoint}/apply', content=content, headers=reviewed).json()['imported'] == 2
+    assert client.post(f'{endpoint}/apply', content=content, headers=reviewed).json()['imported'] == 0
+    saved = client.get(f'{endpoint}/orders').json()['items']
+    assert len(saved) == 2 and saved[1]['deposit'] is None and saved[1]['ordered_on'] == '2025-10-10'
+    assert saved[0]['source_status'] == 'Chưa rõ'
+    assert len(client.get('/api/customers').json()['items']) == 1
+    assert client.get('/api/orders').json()['items'] == []
+    assert client.get('/api/procurement/demand').json() == []
+    assert client.get('/api/finance/summary').json()['cash_in'] == 0
+    book.create_sheet('Ghi chú thêm')
+    with BytesIO() as buffer:
+        book.save(buffer)
+        modified = buffer.getvalue()
+    candidates = client.post(f'{endpoint}/preview', content=modified, headers=headers).json()['counts']
+    assert candidates['possible_duplicate'] == 2 and candidates['ready'] == 0
